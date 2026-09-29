@@ -214,5 +214,7 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Streamlit
-.streamlit/secrets.toml
+# Node modules & temporary compilation workspace
+node_modules/
+backend/temp/
+

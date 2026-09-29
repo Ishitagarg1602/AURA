@@ -1,0 +1,77 @@
+const path = require('path');
+const { createTempExecDir, writeSourceFile, cleanTempExecDir } = require('../utils/tempFileManager');
+const { executeProcess } = require('./processExecutor');
+const { RESOURCE_LIMITS } = require('../utils/resourceLimits');
+
+const JAVAC_CMD = process.env.JAVAC_PATH || 'javac';
+const JAVA_CMD = process.env.JAVA_PATH || 'java';
+
+/**
+ * Java Compiler & Sandbox Execution Pipeline.
+ * 
+ * @param {string} code - Java source code
+ * @param {string} [stdinInput=''] - Standard input string for program
+ * @param {Object} [options={}]
+ * @param {number} [options.timeoutMs] - CPU time limit in ms (default 2000ms)
+ * @returns {Promise<Object>} Structured compilation and execution results
+ */
+async function runJava(code, stdinInput = '', options = {}) {
+  const execDir = createTempExecDir('java_exec_');
+  const timeoutMs = options.timeoutMs || RESOURCE_LIMITS.DEFAULT_TIMEOUT_MS;
+
+  try {
+    // 1. Write source code to isolated Main.java file
+    writeSourceFile(execDir, 'Main.java', code);
+
+    // 2. Compile step: javac Main.java
+    const compileResult = await executeProcess(JAVAC_CMD, ['Main.java'], {
+      cwd: execDir,
+      timeoutMs: 10000 // 10s compile timeout limit
+    });
+
+    if (compileResult.exitCode !== 0 || compileResult.isBinaryMissing) {
+      const errDetail = compileResult.isBinaryMissing
+        ? `[Java Engine] 'javac' compiler binary not found. Please ensure Java JDK is installed and added to system PATH.`
+        : compileResult.stderr || compileResult.stdout || 'Java Compilation Error';
+
+      return {
+        isCompilationError: true,
+        compilerOutput: errDetail.trim(),
+        stdout: '',
+        stderr: errDetail.trim(),
+        exitCode: compileResult.exitCode || 1,
+        isTimeout: false,
+        isRuntimeError: false,
+        executionTimeMs: compileResult.executionTimeMs,
+        memoryUsedKb: compileResult.memoryUsedKb
+      };
+    }
+
+    // 3. Execution step: java -Xmx256m Main
+    const runResult = await executeProcess(JAVA_CMD, ['-Xmx256m', 'Main'], {
+      cwd: execDir,
+      stdinInput,
+      timeoutMs
+    });
+
+    return {
+      isCompilationError: false,
+      compilerOutput: '',
+      stdout: runResult.stdout,
+      stderr: runResult.stderr,
+      exitCode: runResult.exitCode,
+      isTimeout: runResult.isTimeout,
+      isRuntimeError: runResult.isRuntimeError,
+      executionTimeMs: runResult.executionTimeMs,
+      memoryUsedKb: runResult.memoryUsedKb
+    };
+
+  } finally {
+    // 4. Always clean up temporary directory and generated files
+    cleanTempExecDir(execDir);
+  }
+}
+
+module.exports = {
+  runJava
+};
