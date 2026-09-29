@@ -1,10 +1,33 @@
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createTempExecDir, writeSourceFile, cleanTempExecDir } = require('../utils/tempFileManager');
 const { executeProcess } = require('./processExecutor');
 const { RESOURCE_LIMITS } = require('../utils/resourceLimits');
 
-const GXX_CMD = process.env.GXX_PATH || process.env.CPP_PATH || 'g++';
+/**
+ * Resolves the path to the C++ compiler executable.
+ * Prioritizes explicit environment overrides (GXX_PATH, CPP_PATH),
+ * followed by modern local toolchains if available, and defaults to 'g++'.
+ */
+function resolveGxxCmd() {
+  if (process.env.GXX_PATH) return process.env.GXX_PATH;
+  if (process.env.CPP_PATH) return process.env.CPP_PATH;
+
+  const localCandidates = [
+    path.join(os.homedir(), 'w64devkit', 'bin', 'g++.exe'),
+    'C:\\w64devkit\\bin\\g++.exe'
+  ];
+  for (const candidate of localCandidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return 'g++';
+}
+
+const GXX_CMD = resolveGxxCmd();
+
 
 /**
  * C++ Compiler (g++) & Sandbox Execution Pipeline.
