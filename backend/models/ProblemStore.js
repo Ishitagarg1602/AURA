@@ -18,24 +18,27 @@ function generateStarterTemplates(problem) {
   const slug = problem.slug || problem.id || 'problem';
   const title = problem.title || slug;
 
-  if (slug === 'two-sum') {
+  const normSlug = slug.toLowerCase();
+  const normTitle = title.toLowerCase();
+
+  if (normSlug === 'two-sum' || normSlug === 'prob_arr_001' || normTitle.includes('two sum')) {
     return {
       JAVA: `import java.util.*;\n\nclass Solution {\n    public int[] twoSum(int[] nums, int target) {\n        // Write your solution here\n        return new int[]{};\n    }\n}\n`,
       CPP: `#include <iostream>\n#include <vector>\n#include <unordered_map>\n#include <string>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        // Write your solution here\n        return {};\n    }\n};\n`
     };
   }
 
-  if (slug === 'climbing-stairs') {
+  if (normSlug.includes('climb') || normTitle.includes('climb') || normTitle.includes('stairs')) {
     return {
       JAVA: `import java.util.*;\n\nclass Solution {\n    public int climbStairs(int n) {\n        // Write your solution here\n        return 0;\n    }\n}\n`,
       CPP: `#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int climbStairs(int n) {\n        // Write your solution here\n        return 0;\n    }\n};\n`
     };
   }
 
-  if (slug.includes('tree') || title.toLowerCase().includes('tree')) {
+  if (normSlug.includes('same') || normTitle.includes('same tree')) {
     return {
-      JAVA: `import java.util.*;\n\nclass Solution {\n    public boolean isSameTree(String p, String q) {\n        // Write your solution here\n        return true;\n    }\n}\n`,
-      CPP: `#include <iostream>\n#include <string>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    bool isSameTree(string p, string q) {\n        // Write your solution here\n        return true;\n    }\n};\n`
+      JAVA: `import java.util.*;\n\nclass Solution {\n    public int sameTreeTraversal(int[] preorder, int[] inorder) {\n        // Write your solution here\n        return 1;\n    }\n}\n`,
+      CPP: `#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int sameTreeTraversal(vector<int>& preorder, vector<int>& inorder) {\n        // Write your solution here\n        return 1;\n    }\n};\n`
     };
   }
 

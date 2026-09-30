@@ -12,19 +12,34 @@ function slugToCamelCase(slugOrTitle) {
   return fn;
 }
 
+export function isStaleTwoSumDraft(code, problemSlug) {
+  if (!code || typeof code !== 'string') return false;
+  const normSlug = (problemSlug || '').toLowerCase();
+  const isTwoSumCode = code.includes('twoSum(') || code.includes('twoSum (');
+  const isNotTwoSumProblem = normSlug !== 'two-sum' && normSlug !== 'two_sum' && normSlug !== 'prob_arr_001';
+  return isTwoSumCode && isNotTwoSumProblem;
+}
+
 export function generateFallbackTemplate(problemSlug, language) {
+  const normSlug = (problemSlug || '').toLowerCase();
   const fnName = slugToCamelCase(problemSlug);
 
-  if (problemSlug === 'two-sum') {
+  if (normSlug === 'two-sum' || normSlug === 'prob_arr_001') {
     return language === 'JAVA'
       ? `import java.util.*;\n\nclass Solution {\n    public int[] twoSum(int[] nums, int target) {\n        // Write your solution here\n        return new int[]{};\n    }\n}\n`
       : `#include <iostream>\n#include <vector>\n#include <unordered_map>\n#include <string>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        // Write your solution here\n        return {};\n    }\n};\n`;
   }
 
-  if (problemSlug === 'climbing-stairs') {
+  if (normSlug.includes('climb') || normSlug.includes('stairs')) {
     return language === 'JAVA'
       ? `import java.util.*;\n\nclass Solution {\n    public int climbStairs(int n) {\n        // Write your solution here\n        return 0;\n    }\n}\n`
       : `#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int climbStairs(int n) {\n        // Write your solution here\n        return 0;\n    }\n};\n`;
+  }
+
+  if (normSlug.includes('tree')) {
+    return language === 'JAVA'
+      ? `import java.util.*;\n\nclass Solution {\n    public int ${fnName}(int[] preorder, int[] inorder) {\n        // Write your solution here\n        return 1;\n    }\n}\n`
+      : `#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int ${fnName}(vector<int>& preorder, vector<int>& inorder) {\n        // Write your solution here\n        return 1;\n    }\n};\n`;
   }
 
   if (language === 'JAVA') {
@@ -51,6 +66,10 @@ export function loadSavedDraft(problemSlug, language) {
   try {
     const val = localStorage.getItem(key);
     if (val !== null && typeof val === 'string' && val.trim().length > 0) {
+      if (isStaleTwoSumDraft(val, problemSlug)) {
+        localStorage.removeItem(key);
+        return null;
+      }
       return val;
     }
     return null;
@@ -67,6 +86,10 @@ export function saveDraftLocally(problemSlug, language, code) {
   const key = getDraftKey(problemSlug, language);
   if (!key || code === undefined || code === null) return false;
   if (typeof code !== 'string' || code.trim().length === 0) {
+    return false;
+  }
+  // Don't save stale twoSum templates to non-twoSum problems
+  if (isStaleTwoSumDraft(code, problemSlug)) {
     return false;
   }
   try {
@@ -93,11 +116,11 @@ export function clearSavedDraft(problemSlug, language) {
 
 /**
  * Resolves the initial code for a problem/language combination:
- * Returns the saved draft if one exists, otherwise returns problem-specific starter template.
+ * Returns the saved draft if one exists (and is not stale), otherwise returns problem-specific starter template.
  */
 export function getInitialCode(problemSlug, language, problemObj = null) {
   const saved = loadSavedDraft(problemSlug, language);
-  if (saved !== null) {
+  if (saved !== null && !isStaleTwoSumDraft(saved, problemSlug)) {
     return saved;
   }
   if (problemObj && problemObj.starterTemplates && problemObj.starterTemplates[language]) {
