@@ -33,6 +33,13 @@ export default function StatusBadge({ verdict }) {
           border: 'rgba(245, 158, 11, 0.35)',
           label: 'Time Limit Exceeded'
         };
+      case 'MEMORY_LIMIT_EXCEEDED':
+        return {
+          bg: 'rgba(217, 119, 6, 0.15)',
+          color: '#d97706',
+          border: 'rgba(217, 119, 6, 0.35)',
+          label: 'Memory Limit Exceeded'
+        };
       case 'RUNTIME_ERROR':
         return {
           bg: 'rgba(239, 68, 68, 0.15)',

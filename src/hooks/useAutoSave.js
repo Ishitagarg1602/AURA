@@ -3,24 +3,27 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 export const STARTER_TEMPLATES = {
   JAVA: `import java.util.*;
 
-public class Main {
-    public static void main(String[] args) {
+class Solution {
+    public int[] twoSum(int[] nums, int target) {
         // Write your solution here
-        
+        return new int[]{};
     }
 }
 `,
   CPP: `#include <iostream>
 #include <vector>
+#include <unordered_map>
 #include <string>
 
 using namespace std;
 
-int main() {
-    // Write your solution here
-    
-    return 0;
-}
+class Solution {
+public:
+    vector<int> twoSum(vector<int>& nums, int target) {
+        // Write your solution here
+        return {};
+    }
+};
 `
 };
 

@@ -6,7 +6,7 @@ const submissionStore = require('../models/SubmissionStore');
 const { runJava } = require('../compilers/javaRunner');
 const { runCpp } = require('../compilers/cppRunner');
 const { compareOutput } = require('../judge/outputComparer');
-const { classifyVerdict } = require('../judge/verdictClassifier');
+const { VERDICTS, classifyVerdict } = require('../judge/verdictClassifier');
 
 /**
  * Normalizes language string identifier.
@@ -22,16 +22,12 @@ function normalizeLanguage(lang) {
 }
 
 /**
- * Executes user code against a given set of test cases.
- * 
- * @param {string} language - 'JAVA' or 'CPP'
- * @param {string} code - Source code
- * @param {Array<Object>} testCases - List of test case objects [{ input, expectedOutput }]
- * @returns {Promise<Object>} Unified execution results, metrics, and test case outcomes
+ * Executes user code against a given set of test cases with problem limits.
  */
-async function runCodeAgainstTestCases(language, code, testCases = []) {
+async function executeCodeSuite(language, code, testCases = [], options = {}) {
   const runner = language === 'JAVA' ? runJava : runCpp;
-  
+  const timeoutMs = options.timeLimitMs || 2000;
+
   let maxExecutionTimeMs = 0;
   let maxMemoryUsedKb = 0;
   let isCompilationError = false;
@@ -41,7 +37,6 @@ async function runCodeAgainstTestCases(language, code, testCases = []) {
   
   const testCaseResults = [];
 
-  // If no test cases are provided, execute code once with empty input
   const casesToRun = testCases.length > 0 ? testCases : [{ testCaseIndex: 1, input: '', expectedOutput: '' }];
 
   for (let i = 0; i < casesToRun.length; i++) {
@@ -49,9 +44,9 @@ async function runCodeAgainstTestCases(language, code, testCases = []) {
     const input = tc.input !== undefined && tc.input !== null ? String(tc.input) : '';
     const expectedOutput = tc.expectedOutput !== undefined && tc.expectedOutput !== null ? String(tc.expectedOutput) : '';
 
-    const runRes = await runner(code, input);
+    const runRes = await runner(code, input, { timeoutMs });
 
-    // If compilation error occurs, break early on first test case
+    // Stop execution early if compilation error occurs
     if (runRes.isCompilationError) {
       isCompilationError = true;
       compilerOutput = runRes.compilerOutput || runRes.stderr || 'Compilation Error';
@@ -92,6 +87,8 @@ async function runCodeAgainstTestCases(language, code, testCases = []) {
       executionTimeMs: runRes.executionTimeMs,
       memoryUsedKb: runRes.memoryUsedKb
     });
+
+    // If a test case fails or times out during submission, we can record progress
   }
 
   const verdict = classifyVerdict({
@@ -112,11 +109,12 @@ async function runCodeAgainstTestCases(language, code, testCases = []) {
 
 /**
  * POST /api/run
- * Runs code against sample/public test cases for candidate feedback.
+ * RUN CODE: Executes ONLY sample/public test cases. Never stores in DB.
+ * Returns inputs, expected outputs, actual outputs, and diffs to candidate.
  */
 router.post('/run', async (req, res) => {
   try {
-    const { problemSlug, language, code } = req.body;
+    const { problemSlug, language, code, customInput } = req.body;
 
     if (!problemSlug || !language || code === undefined || code === null) {
       return res.status(400).json({
@@ -133,7 +131,6 @@ router.post('/run', async (req, res) => {
       });
     }
 
-    // Retrieve problem details (including sample test cases)
     const problem = problemStore.getProblemBySlug(problemSlug);
     if (!problem) {
       return res.status(404).json({
@@ -142,8 +139,14 @@ router.post('/run', async (req, res) => {
       });
     }
 
-    const sampleCases = problem.sampleTestCases || [];
-    const execResult = await runCodeAgainstTestCases(normLang, code, sampleCases);
+    let sampleCases = problem.sampleTestCases || [];
+    if (customInput !== undefined && customInput !== null && customInput.trim() !== '') {
+      sampleCases = [{ testCaseIndex: 1, input: customInput.trim(), expectedOutput: '' }];
+    }
+
+    const execResult = await executeCodeSuite(normLang, code, sampleCases, {
+      timeLimitMs: problem.timeLimitMs || 2000
+    });
 
     res.json({
       verdict: execResult.verdict,
@@ -164,11 +167,12 @@ router.post('/run', async (req, res) => {
 
 /**
  * POST /api/submit
- * Submits code against full secret test suite, evaluates verdict, and saves submission record.
+ * SUBMIT CODE: Executes against secret test suite. Saves official submission record to DB.
+ * NEVER exposes hidden test case inputs/outputs to frontend.
  */
 router.post('/submit', async (req, res) => {
   try {
-    const { problemSlug, language, code } = req.body;
+    const { problemSlug, language, code, userId = 'guest_user' } = req.body;
 
     if (!problemSlug || !language || code === undefined || code === null) {
       return res.status(400).json({
@@ -185,7 +189,6 @@ router.post('/submit', async (req, res) => {
       });
     }
 
-    // Retrieve internal problem details (including secret test cases)
     const problem = problemStore.getInternalProblemBySlug(problemSlug);
     if (!problem) {
       return res.status(404).json({
@@ -198,30 +201,42 @@ router.post('/submit', async (req, res) => {
       ? problem.secretTestCases
       : (problem.sampleTestCases || []);
 
-    const execResult = await runCodeAgainstTestCases(normLang, code, secretCases);
-    const passedCount = execResult.testCaseResults.filter(tc => tc.passed).length;
-    const totalTestCases = secretCases.length;
+    const execResult = await executeCodeSuite(normLang, code, secretCases, {
+      timeLimitMs: problem.timeLimitMs || 2000
+    });
 
-    // Save submission record into SubmissionStore
+    const testsPassed = execResult.testCaseResults.filter(tc => tc.passed).length;
+    const totalTests = secretCases.length;
+
+    // Save official submission record into SubmissionStore
     const submissionRecord = submissionStore.saveSubmission({
+      userId,
+      problemId: problem.slug,
       problemSlug: problem.slug,
       language: normLang,
       code,
       verdict: execResult.verdict,
-      totalTestCases,
-      passedCount,
-      executionTimeMs: execResult.executionTimeMs,
-      memoryUsedKb: execResult.memoryUsedKb
+      testsPassed,
+      totalTests,
+      runtime: execResult.executionTimeMs,
+      memory: execResult.memoryUsedKb,
+      compilerOutput: execResult.compilerOutput
     });
 
+    // Confidential response: hidden inputs & expected outputs are NOT exposed
     res.json({
       submissionId: submissionRecord.submissionId,
+      userId: submissionRecord.userId,
+      problemId: submissionRecord.problemId,
+      language: submissionRecord.language,
+      code: submissionRecord.code,
       verdict: submissionRecord.verdict,
-      totalTestCases: submissionRecord.totalTestCases,
-      passedCount: submissionRecord.passedCount,
-      executionTimeMs: submissionRecord.executionTimeMs,
-      memoryUsedKb: submissionRecord.memoryUsedKb,
-      submittedAt: submissionRecord.submittedAt
+      testsPassed: submissionRecord.testsPassed,
+      totalTests: submissionRecord.totalTests,
+      runtime: submissionRecord.runtime,
+      memory: submissionRecord.memory,
+      createdAt: submissionRecord.createdAt,
+      compilerOutput: submissionRecord.compilerOutput
     });
 
   } catch (error) {

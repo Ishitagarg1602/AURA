@@ -6,20 +6,40 @@ class SubmissionStore {
   }
 
   /**
-   * Save a submission record
+   * Save a submission record matching the standardized schema
    */
-  saveSubmission({ problemSlug, language, code, verdict, totalTestCases, passedCount, executionTimeMs, memoryUsedKb }) {
+  saveSubmission({
+    userId = 'guest_user',
+    problemId,
+    problemSlug,
+    language,
+    code,
+    verdict,
+    testsPassed,
+    totalTests,
+    runtime,
+    memory,
+    compilerOutput = ''
+  }) {
     const submissionId = `sub_${crypto.randomBytes(4).toString('hex')}`;
     const record = {
       submissionId,
-      problemSlug,
+      userId,
+      problemId: problemId || problemSlug,
+      problemSlug: problemSlug || problemId,
       language,
       code,
       verdict,
-      totalTestCases: totalTestCases || 0,
-      passedCount: passedCount || 0,
-      executionTimeMs: executionTimeMs || 0,
-      memoryUsedKb: memoryUsedKb || 0,
+      testsPassed: testsPassed !== undefined ? testsPassed : 0,
+      totalTests: totalTests !== undefined ? totalTests : 0,
+      passedCount: testsPassed !== undefined ? testsPassed : 0,
+      totalTestCases: totalTests !== undefined ? totalTests : 0,
+      runtime: runtime || 0,
+      executionTimeMs: runtime || 0,
+      memory: memory || 0,
+      memoryUsedKb: memory || 0,
+      compilerOutput,
+      createdAt: new Date().toISOString(),
       submittedAt: new Date().toISOString()
     };
 
@@ -28,10 +48,10 @@ class SubmissionStore {
   }
 
   /**
-   * Get all past submissions for a specific problem slug
+   * Get all past submissions for a specific problem slug or ID
    */
-  getSubmissionsByProblem(problemSlug) {
-    return this.submissions.filter(s => s.problemSlug === problemSlug);
+  getSubmissionsByProblem(slugOrId) {
+    return this.submissions.filter(s => s.problemSlug === slugOrId || s.problemId === slugOrId);
   }
 
   /**

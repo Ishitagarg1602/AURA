@@ -2,9 +2,21 @@ const path = require('path');
 const { createTempExecDir, writeSourceFile, cleanTempExecDir } = require('../utils/tempFileManager');
 const { executeProcess } = require('./processExecutor');
 const { RESOURCE_LIMITS } = require('../utils/resourceLimits');
+const { wrapJavaHarness } = require('./javaHarness');
 
 const JAVAC_CMD = process.env.JAVAC_PATH || 'javac';
 const JAVA_CMD = process.env.JAVA_PATH || 'java';
+
+function sanitizeCompilerOutput(output, headerLineOffset = 4) {
+  if (!output) return '';
+  return output.split('\n').map(line => {
+    return line.replace(/Main\.java:(\d+):/g, (match, p1) => {
+      const lineNum = parseInt(p1, 10);
+      const userLine = Math.max(1, lineNum - headerLineOffset);
+      return `Solution.java:${userLine}:`;
+    });
+  }).join('\n');
+}
 
 /**
  * Java Compiler & Sandbox Execution Pipeline.
@@ -20,8 +32,11 @@ async function runJava(code, stdinInput = '', options = {}) {
   const timeoutMs = options.timeoutMs || RESOURCE_LIMITS.DEFAULT_TIMEOUT_MS;
 
   try {
-    // 1. Write source code to isolated Main.java file
-    writeSourceFile(execDir, 'Main.java', code);
+    // 1. Wrap user code with LeetCode driver harness if class Solution is defined
+    const executableCode = wrapJavaHarness(code);
+
+    // Write source code to isolated Main.java file
+    writeSourceFile(execDir, 'Main.java', executableCode);
 
     // 2. Compile step: javac Main.java
     const compileResult = await executeProcess(JAVAC_CMD, ['Main.java'], {
@@ -30,9 +45,10 @@ async function runJava(code, stdinInput = '', options = {}) {
     });
 
     if (compileResult.exitCode !== 0 || compileResult.isBinaryMissing) {
-      const errDetail = compileResult.isBinaryMissing
+      const rawErr = compileResult.isBinaryMissing
         ? `[Java Engine] 'javac' compiler binary not found. Please ensure Java JDK is installed and added to system PATH.`
         : compileResult.stderr || compileResult.stdout || 'Java Compilation Error';
+      const errDetail = sanitizeCompilerOutput(rawErr, 4);
 
       return {
         isCompilationError: true,

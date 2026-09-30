@@ -4,6 +4,7 @@ const path = require('path');
 const { createTempExecDir, writeSourceFile, cleanTempExecDir } = require('../utils/tempFileManager');
 const { executeProcess } = require('./processExecutor');
 const { RESOURCE_LIMITS } = require('../utils/resourceLimits');
+const { wrapCppHarness } = require('./cppHarness');
 
 /**
  * Resolves the path to the C++ compiler executable.
@@ -46,8 +47,11 @@ async function runCpp(code, stdinInput = '', options = {}) {
   const binaryPath = isWindows ? binaryName : `./${binaryName}`;
 
   try {
-    // 1. Write source code to isolated main.cpp file
-    writeSourceFile(execDir, 'main.cpp', code);
+    // 1. Wrap user code with LeetCode driver harness if class Solution is defined
+    const executableCode = wrapCppHarness(code);
+
+    // Write source code to isolated main.cpp file
+    writeSourceFile(execDir, 'main.cpp', executableCode);
 
     // 2. Compile step: g++ -O2 -std=c++20 main.cpp -o main.exe
     const compileArgs = ['-O2', '-std=c++20', 'main.cpp', '-o', binaryName];
