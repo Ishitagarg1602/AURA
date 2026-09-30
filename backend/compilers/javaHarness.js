@@ -1,7 +1,7 @@
 /**
  * Java LeetCode-Style Solution Harness Wrapper
  * Universal Driver Generator with support for Primitives, Arrays, 2D Matrices,
- * ListNodes, TreeNodes, JSON Parameter Objects, and Reflection Invocation.
+ * ListNodes, TreeNodes (depth-aware recursive tree parser), JSON Parameter Objects, and Reflection Invocation.
  */
 
 function wrapJavaHarness(userCode) {
@@ -95,7 +95,8 @@ public class Main {
 
             for (int i = 0; i < paramTypes.length; i++) {
                 Class<?> type = paramTypes[i];
-                String rawVal = getParamValueForIndex(i, targetMethod.getParameters()[i].getName(), jsonMap, inputStr);
+                String paramName = targetMethod.getParameters()[i].getName();
+                String rawVal = getParamValueForIndex(i, paramName, type, jsonMap, inputStr);
                 params[i] = parseType(rawVal, type);
             }
 
@@ -160,12 +161,40 @@ public class Main {
         return map;
     }
 
-    private static String getParamValueForIndex(int idx, String name, Map<String, String> map, String rawInput) {
+    private static String getParamValueForIndex(int idx, String name, Class<?> type, Map<String, String> map, String rawInput) {
         if (!map.isEmpty()) {
             if (map.containsKey(name)) return map.get(name);
-            for (String k : map.keySet()) {
-                if (k.equalsIgnoreCase(name)) return map.get(k);
+            for (String key : map.keySet()) {
+                if (key.equalsIgnoreCase(name)) return map.get(key);
             }
+
+            if (type == TreeNode.class) {
+                if (map.containsKey("tree")) return map.get("tree");
+                if (map.containsKey("root")) return map.get("root");
+                for (String v : map.values()) {
+                    if (v.startsWith("{") && v.contains("val")) return v;
+                }
+            }
+
+            if (type == ListNode.class) {
+                if (map.containsKey("head")) return map.get("head");
+                if (map.containsKey("list")) return map.get("list");
+            }
+
+            if (type == int.class || type == Integer.class) {
+                String lowerName = name.toLowerCase();
+                if (lowerName.equals("k") || lowerName.equals("arg1") || idx == 1) {
+                    if (map.containsKey("k")) return map.get("k");
+                }
+                if (lowerName.contains("target") || lowerName.contains("sum") || idx == 2) {
+                    if (map.containsKey("target_sum")) return map.get("target_sum");
+                    if (map.containsKey("target")) return map.get("target");
+                }
+                if (lowerName.equals("n")) {
+                    if (map.containsKey("n")) return map.get("n");
+                }
+            }
+
             List<String> values = new ArrayList<>(map.values());
             if (idx < values.size()) return values.get(idx);
         }
@@ -277,18 +306,92 @@ public class Main {
     }
 
     private static TreeNode parseTreeFromJson(String str) {
-        if (str == null || str.isEmpty() || str.equals("null") || str.equals("{}")) return null;
+        if (str == null || str.trim().isEmpty() || str.trim().equals("null") || str.trim().equals("{}")) {
+            return null;
+        }
+
+        String s = str.trim();
+        if (!s.startsWith("{") || !s.endsWith("}")) return null;
+
         try {
-            if (str.contains("val")) {
-                int valIdx = str.indexOf("val");
-                int colon = str.indexOf(":", valIdx);
-                int comma = str.indexOf(",", colon);
-                if (comma == -1) comma = str.indexOf("}", colon);
-                int val = Integer.parseInt(str.substring(colon + 1, comma).replaceAll("[^0-9-]", ""));
-                TreeNode root = new TreeNode(val);
-                return root;
+            String valStr = extractTopLevelField(s, "val");
+            if (valStr == null || valStr.equals("null")) return null;
+
+            int val = Integer.parseInt(valStr.replaceAll("[^0-9-]", ""));
+            TreeNode node = new TreeNode(val);
+
+            String leftStr = extractTopLevelField(s, "left");
+            String rightStr = extractTopLevelField(s, "right");
+
+            node.left = parseTreeFromJson(leftStr);
+            node.right = parseTreeFromJson(rightStr);
+
+            return node;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String extractTopLevelField(String json, String keyName) {
+        if (json == null || !json.startsWith("{")) return null;
+        String searchKey = "\\"" + keyName + "\\"";
+
+        int depth = 0;
+        boolean inQuotes = false;
+
+        for (int i = 1; i < json.length() - 1; i++) {
+            char c = json.charAt(i);
+
+            if (!inQuotes && depth == 0 && json.startsWith(searchKey, i)) {
+                int colon = json.indexOf(":", i + searchKey.length());
+                if (colon != -1) {
+                    int start = colon + 1;
+                    while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
+                    if (start < json.length()) {
+                        if (json.startsWith("null", start)) return "null";
+                        if (json.charAt(start) == '{' || json.charAt(start) == '[') {
+                            char openChar = json.charAt(start);
+                            char closeChar = openChar == '{' ? '}' : ']';
+                            int subDepth = 0;
+                            boolean subInQuotes = false;
+                            for (int j = start; j < json.length(); j++) {
+                                char sc = json.charAt(j);
+                                if (sc == '"' && (j == 0 || json.charAt(j - 1) != '\\\\')) {
+                                    subInQuotes = !subInQuotes;
+                                }
+                                if (!subInQuotes) {
+                                    if (sc == openChar) subDepth++;
+                                    else if (sc == closeChar) {
+                                        subDepth--;
+                                        if (subDepth == 0) return json.substring(start, j + 1);
+                                    }
+                                }
+                            }
+                        } else {
+                            int end = start;
+                            boolean valInQuotes = false;
+                            while (end < json.length()) {
+                                char ec = json.charAt(end);
+                                if (ec == '"' && (end == 0 || json.charAt(end - 1) != '\\\\')) {
+                                    valInQuotes = !valInQuotes;
+                                }
+                                if (!valInQuotes && (ec == ',' || ec == '}')) break;
+                                end++;
+                            }
+                            return json.substring(start, end).trim();
+                        }
+                    }
+                }
             }
-        } catch (Exception ignored) {}
+
+            if (c == '"' && (i == 0 || json.charAt(i - 1) != '\\\\')) {
+                inQuotes = !inQuotes;
+            }
+            if (!inQuotes) {
+                if (c == '{' || c == '[') depth++;
+                else if (c == '}' || c == ']') depth--;
+            }
+        }
         return null;
     }
 
