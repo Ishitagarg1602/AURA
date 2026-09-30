@@ -114,7 +114,7 @@ public class Main {
     }
 
     private static Map<String, String> parseJsonObject(String str) {
-        Map<String, String> map = new HashMap<>();
+        Map<String, String> map = new LinkedHashMap<>();
         if (!str.startsWith("{") || !str.endsWith("}")) return map;
 
         String inner = str.substring(1, str.length() - 1);
@@ -230,7 +230,15 @@ public class Main {
             return parseInteger2DArray(str);
         } else if (type == String[].class) {
             return parseStringArray(str);
+        } else if (List.class.isAssignableFrom(type)) {
+            int[] arr = parseIntegerArray(str);
+            List<Integer> list = new ArrayList<>();
+            for (int a : arr) list.add(a);
+            return list;
         } else if (type == ListNode.class) {
+            if (str.trim().startsWith("{")) {
+                return parseLinkedListFromJson(str);
+            }
             int[] arr = parseIntegerArray(str);
             return createLinkedList(arr);
         } else if (type == TreeNode.class) {
@@ -303,6 +311,33 @@ public class Main {
             curr = curr.next;
         }
         return dummy.next;
+    }
+
+    private static ListNode parseLinkedListFromJson(String str) {
+        if (str == null || str.trim().isEmpty() || str.trim().equals("null") || str.trim().equals("{}")) {
+            return null;
+        }
+        String s = str.trim();
+        if (s.startsWith("[")) {
+            int[] arr = parseIntegerArray(s);
+            return createLinkedList(arr);
+        }
+        if (!s.startsWith("{") || !s.endsWith("}")) return null;
+
+        try {
+            String valStr = extractTopLevelField(s, "val");
+            if (valStr == null || valStr.equals("null")) return null;
+
+            int val = Integer.parseInt(valStr.replaceAll("[^0-9-]", ""));
+            ListNode node = new ListNode(val);
+
+            String nextStr = extractTopLevelField(s, "next");
+            node.next = parseLinkedListFromJson(nextStr);
+
+            return node;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static TreeNode parseTreeFromJson(String str) {
@@ -434,6 +469,14 @@ public class Main {
                 if (sb.length() > 0) sb.append(" ");
                 sb.append(curr.val);
                 curr = curr.next;
+            }
+            System.out.println(sb.toString());
+        } else if (result instanceof List) {
+            List<?> list = (List<?>) result;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) sb.append(" ");
+                sb.append(list.get(i));
             }
             System.out.println(sb.toString());
         } else if (result instanceof Boolean) {
