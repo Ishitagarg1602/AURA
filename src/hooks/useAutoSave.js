@@ -1,37 +1,41 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-export const STARTER_TEMPLATES = {
-  JAVA: `import java.util.*;
-
-class Solution {
-    public int[] twoSum(int[] nums, int target) {
-        // Write your solution here
-        return new int[]{};
-    }
+function slugToCamelCase(slugOrTitle) {
+  if (!slugOrTitle) return 'solve';
+  const clean = slugOrTitle.replace(/^prob_[a-z0-9]+_/i, '').replace(/[^a-zA-Z0-9]+/g, ' ');
+  const words = clean.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'solve';
+  let fn = words[0].toLowerCase();
+  for (let i = 1; i < words.length; i++) {
+    fn += words[i].charAt(0).toUpperCase() + words[i].slice(1).toLowerCase();
+  }
+  return fn;
 }
-`,
-  CPP: `#include <iostream>
-#include <vector>
-#include <unordered_map>
-#include <string>
 
-using namespace std;
+export function generateFallbackTemplate(problemSlug, language) {
+  const fnName = slugToCamelCase(problemSlug);
 
-class Solution {
-public:
-    vector<int> twoSum(vector<int>& nums, int target) {
-        // Write your solution here
-        return {};
-    }
-};
-`
-};
+  if (problemSlug === 'two-sum') {
+    return language === 'JAVA'
+      ? `import java.util.*;\n\nclass Solution {\n    public int[] twoSum(int[] nums, int target) {\n        // Write your solution here\n        return new int[]{};\n    }\n}\n`
+      : `#include <iostream>\n#include <vector>\n#include <unordered_map>\n#include <string>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    vector<int> twoSum(vector<int>& nums, int target) {\n        // Write your solution here\n        return {};\n    }\n};\n`;
+  }
+
+  if (problemSlug === 'climbing-stairs') {
+    return language === 'JAVA'
+      ? `import java.util.*;\n\nclass Solution {\n    public int climbStairs(int n) {\n        // Write your solution here\n        return 0;\n    }\n}\n`
+      : `#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int climbStairs(int n) {\n        // Write your solution here\n        return 0;\n    }\n};\n`;
+  }
+
+  if (language === 'JAVA') {
+    return `import java.util.*;\n\nclass Solution {\n    public int ${fnName}(int[] nums) {\n        // Write your solution here\n        return 0;\n    }\n}\n`;
+  } else {
+    return `#include <iostream>\n#include <vector>\n#include <string>\n\nusing namespace std;\n\nclass Solution {\npublic:\n    int ${fnName}(vector<int>& nums) {\n        // Write your solution here\n        return 0;\n    }\n};\n`;
+  }
+}
 
 /**
  * Builds the isolated localStorage key for a problem and language draft.
- * @param {string} problemSlug 
- * @param {'JAVA' | 'CPP'} language 
- * @returns {string | null}
  */
 export function getDraftKey(problemSlug, language) {
   if (!problemSlug || !language) return null;
@@ -40,10 +44,6 @@ export function getDraftKey(problemSlug, language) {
 
 /**
  * Retrieves a saved draft from localStorage.
- * Returns null if not found or empty.
- * @param {string} problemSlug 
- * @param {'JAVA' | 'CPP'} language 
- * @returns {string | null}
  */
 export function loadSavedDraft(problemSlug, language) {
   const key = getDraftKey(problemSlug, language);
@@ -62,11 +62,6 @@ export function loadSavedDraft(problemSlug, language) {
 
 /**
  * Persists a code draft to localStorage.
- * Skips empty or invalid state.
- * @param {string} problemSlug 
- * @param {'JAVA' | 'CPP'} language 
- * @param {string} code 
- * @returns {boolean}
  */
 export function saveDraftLocally(problemSlug, language, code) {
   const key = getDraftKey(problemSlug, language);
@@ -85,8 +80,6 @@ export function saveDraftLocally(problemSlug, language, code) {
 
 /**
  * Removes a saved draft from localStorage.
- * @param {string} problemSlug 
- * @param {'JAVA' | 'CPP'} language 
  */
 export function clearSavedDraft(problemSlug, language) {
   const key = getDraftKey(problemSlug, language);
@@ -100,27 +93,21 @@ export function clearSavedDraft(problemSlug, language) {
 
 /**
  * Resolves the initial code for a problem/language combination:
- * Returns the saved draft if one exists, otherwise falls back to the starter template.
- * @param {string} problemSlug 
- * @param {'JAVA' | 'CPP'} language 
- * @returns {string}
+ * Returns the saved draft if one exists, otherwise returns problem-specific starter template.
  */
-export function getInitialCode(problemSlug, language) {
+export function getInitialCode(problemSlug, language, problemObj = null) {
   const saved = loadSavedDraft(problemSlug, language);
   if (saved !== null) {
     return saved;
   }
-  return STARTER_TEMPLATES[language] || '';
+  if (problemObj && problemObj.starterTemplates && problemObj.starterTemplates[language]) {
+    return problemObj.starterTemplates[language];
+  }
+  return generateFallbackTemplate(problemSlug, language);
 }
 
 /**
  * useAutoSave hook
- * Manages debounced local draft persistence for problem and language combinations.
- * 
- * Supports both object signature:
- *   useAutoSave({ problemSlug, language, code, delay })
- * and positional signature:
- *   useAutoSave(problemSlug, language, code, delay)
  */
 export function useAutoSave(arg1, arg2, arg3, arg4) {
   let problemSlug;
@@ -149,14 +136,11 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
   const lastSavedCodeRef = useRef(code);
   const activeParamsRef = useRef({ problemSlug, language, code });
 
-  // Keep activeParamsRef fresh
   useEffect(() => {
     activeParamsRef.current = { problemSlug, language, code };
   }, [problemSlug, language, code]);
 
-  // Synchronize when problemSlug or language changes
   useEffect(() => {
-    // If there was an active timer from the previous problem/language, flush it first
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -174,18 +158,15 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
     };
   }, [problemSlug, language]);
 
-  // Debounced auto-save effect
   useEffect(() => {
     if (!problemSlug || !language || code === undefined || code === null) {
       return;
     }
 
-    // If code matches the last saved snapshot, no save needed
     if (code === lastSavedCodeRef.current) {
       return;
     }
 
-    // Transition to Saving... state
     setStatus('Saving...');
 
     if (timerRef.current) {
@@ -213,7 +194,6 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
     };
   }, [code, problemSlug, language, delay]);
 
-  // Immediate save / flush helper
   const saveNow = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);

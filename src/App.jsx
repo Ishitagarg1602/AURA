@@ -65,9 +65,8 @@ export default function App() {
 
   const handleLanguageChange = (nextLang) => {
     if (nextLang === language) return;
-    // Flush / persist current code before switching language
     saveDraftLocally(selectedSlug, language, code);
-    const nextCode = getInitialCode(selectedSlug, nextLang);
+    const nextCode = getInitialCode(selectedSlug, nextLang, problem);
     setLanguage(nextLang);
     setCode(nextCode);
     try {
@@ -77,9 +76,8 @@ export default function App() {
 
   const handleSelectProblem = (nextSlug) => {
     if (nextSlug === selectedSlug) return;
-    // Flush / persist current code before switching problem
     saveDraftLocally(selectedSlug, language, code);
-    const nextCode = getInitialCode(nextSlug, language);
+    const nextCode = getInitialCode(nextSlug, language, null);
     setSelectedSlug(nextSlug);
     setCode(nextCode);
     try {
@@ -104,7 +102,7 @@ export default function App() {
         if (!slugExists && json.data.length > 0) {
           const fallback = json.data.some(p => p.slug === 'two-sum') ? 'two-sum' : (json.data[0].slug || json.data[0].id);
           setSelectedSlug(fallback);
-          setCode(getInitialCode(fallback, language));
+          setCode(getInitialCode(fallback, language, null));
           try {
             localStorage.setItem('aura_problem_slug', fallback);
           } catch (e) {}
@@ -133,6 +131,9 @@ export default function App() {
       const json = await res.json();
       if (res.ok && json.success && json.data) {
         setProblem(json.data);
+        // Sync code template with problem-specific starter code if no saved draft
+        const initCode = getInitialCode(slug, language, json.data);
+        setCode(initCode);
       } else {
         throw new Error(json.message || json.error || `Problem '${slug}' not found.`);
       }
@@ -142,7 +143,7 @@ export default function App() {
     } finally {
       setIsLoadingDetails(false);
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     if (selectedSlug) {
