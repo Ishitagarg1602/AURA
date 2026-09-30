@@ -199,8 +199,30 @@ public class Main {
             if (idx < values.size()) return values.get(idx);
         }
 
-        String[] lines = rawInput.split("\\n");
-        if (idx < lines.length) return lines[idx].trim();
+        String[] lines = rawInput.split("\\r?\\n");
+        List<String> cleanLines = new ArrayList<>();
+        for (String l : lines) {
+            if (!l.trim().isEmpty()) cleanLines.add(l.trim());
+        }
+
+        if (!cleanLines.isEmpty()) {
+            boolean hasLengthHeader = false;
+            if (cleanLines.size() >= 2 && cleanLines.get(0).matches("^-?\\\\d+$")) {
+                try {
+                    int nHeader = Integer.parseInt(cleanLines.get(0));
+                    String[] secondLineTokens = cleanLines.get(1).split("[,\\s]+");
+                    if (secondLineTokens.length == nHeader || (secondLineTokens.length > 1 && nHeader > 0)) {
+                        hasLengthHeader = true;
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            int lineOffset = hasLengthHeader ? 1 : 0;
+            int effectiveIdx = idx + lineOffset;
+            if (effectiveIdx < cleanLines.size()) {
+                return cleanLines.get(effectiveIdx);
+            }
+        }
 
         return rawInput;
     }
