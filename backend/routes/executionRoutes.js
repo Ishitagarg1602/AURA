@@ -233,9 +233,14 @@ router.post('/submit', async (req, res) => {
       verdict: submissionRecord.verdict,
       testsPassed: submissionRecord.testsPassed,
       totalTests: submissionRecord.totalTests,
+      passedCount: submissionRecord.testsPassed,
+      totalTestCases: submissionRecord.totalTests,
       runtime: submissionRecord.runtime,
+      executionTimeMs: submissionRecord.runtime,
       memory: submissionRecord.memory,
+      memoryUsedKb: submissionRecord.memory,
       createdAt: submissionRecord.createdAt,
+      submittedAt: submissionRecord.createdAt,
       compilerOutput: submissionRecord.compilerOutput
     });
 

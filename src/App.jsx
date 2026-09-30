@@ -33,7 +33,7 @@ export default function App() {
   const [problemError, setProblemError] = useState(null);
 
   // Execution Hook
-  const { isRunning, isSubmitting, executionState, runCode, submitCode } = useExecution();
+  const { isRunning, isSubmitting, executionState, runCode, submitCode, clearExecution } = useExecution();
 
   // Submission History Modal State
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -66,6 +66,7 @@ export default function App() {
   const handleLanguageChange = (nextLang) => {
     if (nextLang === language) return;
     saveDraftLocally(selectedSlug, language, code);
+    clearExecution();
     const nextCode = getInitialCode(selectedSlug, nextLang, problem);
     setLanguage(nextLang);
     setCode(nextCode);
@@ -77,6 +78,7 @@ export default function App() {
   const handleSelectProblem = (nextSlug) => {
     if (nextSlug === selectedSlug) return;
     saveDraftLocally(selectedSlug, language, code);
+    clearExecution();
     const nextCode = getInitialCode(nextSlug, language, null);
     setSelectedSlug(nextSlug);
     setCode(nextCode);
@@ -184,6 +186,7 @@ export default function App() {
     const targetLang = (restoredLanguage === 'JAVA' || restoredLanguage === 'CPP') ? restoredLanguage : language;
     setCode(restoredCode);
     saveDraftLocally(selectedSlug, targetLang, restoredCode);
+    clearExecution();
     setIsHistoryOpen(false);
   };
 

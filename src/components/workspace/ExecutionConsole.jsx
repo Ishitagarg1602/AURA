@@ -13,14 +13,23 @@ export default function ExecutionConsole({
     type = 'run',
     submissionId,
     verdict,
-    executionTimeMs,
-    memoryUsedKb,
-    totalTestCases = 0,
-    passedCount = 0,
+    executionTimeMs: rawRuntime,
+    runtime: fallbackRuntime,
+    memoryUsedKb: rawMemory,
+    memory: fallbackMemory,
+    totalTestCases: rawTotal,
+    totalTests: fallbackTotal,
+    passedCount: rawPassed,
+    testsPassed: fallbackPassed,
     submittedAt,
     testCaseResults = [],
     compilerOutput
   } = executionState || {};
+
+  const executionTimeMs = rawRuntime !== undefined ? rawRuntime : (fallbackRuntime !== undefined ? fallbackRuntime : 0);
+  const memoryUsedKb = rawMemory !== undefined ? rawMemory : (fallbackMemory !== undefined ? fallbackMemory : 0);
+  const totalTestCases = rawTotal !== undefined ? rawTotal : (fallbackTotal !== undefined ? fallbackTotal : 0);
+  const passedCount = rawPassed !== undefined ? rawPassed : (fallbackPassed !== undefined ? fallbackPassed : 0);
 
   const isCompilationError = verdict === 'COMPILATION_ERROR';
   const isSubmission = type === 'submit' || !!submissionId;
