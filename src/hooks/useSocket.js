@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 
 const SOCKET_SERVER_URL = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.hostname}:5000`
+  ? window.location.origin
   : 'http://localhost:5000';
 
 /**
