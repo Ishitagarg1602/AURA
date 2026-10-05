@@ -1,4 +1,8 @@
-require('dotenv').config();
+try {
+  require('dotenv').config();
+} catch (e) {
+  // Gracefully fallback to system process.env
+}
 const express = require('express');
 const cors = require('cors');
 const http = require('http');
