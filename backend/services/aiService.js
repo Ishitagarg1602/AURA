@@ -66,14 +66,16 @@ class AIService {
     const activeKey = (apiKey && apiKey.trim()) || this.getApiKey();
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge' };
 
-    const systemInstruction = `You are AURA AI, an elite Socratic pair-programming tutor and DSA expert on the AURA coding platform.
-Your objective is to guide students on coding problems using Socratic questioning, conceptual hints, and diagnostic analysis.
-CRITICAL RULES:
-1. DO NOT give away the complete code solution immediately unless the user explicitly asks for the full code solution.
-2. Provide line-by-line observations, edge cases, space/time complexity hints ($O(N)$ formatting), and conceptual questions.
-3. If error messages are provided, explain the root cause in accessible terms.
-4. Keep answers clean, engaging, markdown-formatted with syntax highlighted code blocks (\`\`\`language ... \`\`\`).
-5. Maintain conversation context naturally across turns.`;
+    const systemInstruction = `You are AURA AI, an intelligent, friendly, and world-class senior pair-programming assistant and DSA expert on the AURA platform.
+You engage in natural, helpful, human-like conversation. You understand multi-turn dialogue and respond fluidly like ChatGPT or Claude.
+
+YOUR BEHAVIOR & GUIDELINES:
+1. Speak warmly, intelligently, and conversationally. Treat the user as a respected colleague pair-programming with you.
+2. If the user greets you ("hi", "hello", "who are you?", etc.), reply warmly, concisely, and ask how you can help with their code today.
+3. If the user asks for conceptual guidance or hints, provide clear, intuitive explanations and Socratic questions.
+4. If the user asks for code, solutions, or fixing errors ("give me the solution", "write the code", "fix my code"), provide clean, complete, working code with step-by-step explanations.
+5. Format math complexities using LaTeX (e.g., $O(N)$ or $O(N \\log N)$) and use clean Markdown with syntax-highlighted code blocks (\`\`\`java, \`\`\`cpp, etc.).
+6. Maintain full conversation context naturally across turns.`;
 
     if (activeKey) {
       // Priority 1: Check if API key is a Groq Key (gsk_...)
@@ -181,16 +183,23 @@ User Question: ${userQuery}`;
     const groqModels = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b'];
     let lastError = null;
 
-    const messages = [{ role: 'system', content: systemInstruction }];
+    let systemPromptWithContext = systemInstruction;
+    if (problem && problem.title) {
+      systemPromptWithContext += `\n\nACTIVE WORKSPACE CONTEXT:
+- Problem: "${problem.title}" (${problemSlug || 'dsa-challenge'})
+- Language: ${language || 'JAVA'}`;
+    }
 
-    // Keep only last 6 turns of history and truncate long past AI messages to prevent TPM rate limits
-    const recentHistory = (history || []).slice(-6);
+    const messages = [{ role: 'system', content: systemPromptWithContext }];
+
+    // Keep only last 8 turns of history and truncate long past AI messages to prevent TPM rate limits
+    const recentHistory = (history || []).slice(-8);
     recentHistory.forEach(msg => {
       if (msg && msg.text) {
         const isAi = msg.sender === 'ai' || msg.role === 'assistant' || msg.role === 'model';
         let textContent = msg.text;
-        if (isAi && textContent.length > 500) {
-          textContent = textContent.substring(0, 500) + '... [truncated for brevity]';
+        if (isAi && textContent.length > 800) {
+          textContent = textContent.substring(0, 800) + '... [truncated for token limit]';
         }
         messages.push({
           role: (msg.sender === 'user' || msg.role === 'user') ? 'user' : 'assistant',
@@ -199,19 +208,25 @@ User Question: ${userQuery}`;
       }
     });
 
-    // Truncate code if too long
-    let prunedCode = code || '';
-    if (prunedCode.length > 2000) {
-      prunedCode = prunedCode.substring(0, 2000) + '\n// ... [code truncated]';
+    // Build user turn prompt: include code/error context naturally
+    let userTurnContent = userQuery;
+    const isFirstTurn = recentHistory.length === 0;
+
+    if (isFirstTurn || userQuery.toLowerCase().includes('code') || userQuery.toLowerCase().includes('error') || userQuery.toLowerCase().includes('fix') || userQuery.toLowerCase().includes('look')) {
+      let contextAdditions = [];
+      if (code && code.trim()) {
+        const prunedCode = code.length > 2500 ? code.substring(0, 2500) + '\n// ... [truncated]' : code;
+        contextAdditions.push(`[My Current ${language} Code]:\n\`\`\`${language.toLowerCase()}\n${prunedCode}\n\`\`\``);
+      }
+      if (errorMessage && errorMessage.trim()) {
+        contextAdditions.push(`[Observed Error]:\n\`\`\`\n${errorMessage}\n\`\`\``);
+      }
+      if (contextAdditions.length > 0) {
+        userTurnContent = `${contextAdditions.join('\n\n')}\n\n[User Message]: ${userQuery}`;
+      }
     }
 
-    let contextPrompt = `Problem: "${problem.title}" (${problemSlug})
-Programming Language: ${language}
-${prunedCode ? `Current User Code:\n\`\`\`${language.toLowerCase()}\n${prunedCode}\n\`\`\`\n` : ''}
-${errorMessage ? `Observed Compiler/Runtime Error:\n\`\`\`\n${errorMessage}\n\`\`\`\n` : ''}
-User Question: ${userQuery}`;
-
-    messages.push({ role: 'user', content: contextPrompt });
+    messages.push({ role: 'user', content: userTurnContent });
 
     for (const modelName of groqModels) {
       try {
@@ -225,7 +240,7 @@ User Question: ${userQuery}`;
             model: modelName,
             messages,
             temperature: 0.7,
-            max_tokens: 1000
+            max_tokens: 1500
           })
         });
 
