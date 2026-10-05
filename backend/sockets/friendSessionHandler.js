@@ -167,6 +167,21 @@ function registerFriendSessionHandlers(io, socket) {
       }
     }
   });
+  /**
+   * Explicitly Join Session & User Socket Rooms (Crucial for Tunnel Users)
+   */
+  socket.on('session:join', (data = {}, callback) => {
+    const { sessionId, userId } = data;
+    const uid = userId || socket.userId;
+    if (sessionId) {
+      socket.join(`session:${sessionId}`);
+      console.log(`[Socket Room] Socket ${socket.id} (${uid}) joined session:${sessionId}`);
+    }
+    if (uid) {
+      socket.join(`user:${uid}`);
+    }
+    if (typeof callback === 'function') callback({ success: true, sessionId, userId: uid });
+  });
 
   /**
    * Send Real-Time Voice Message in Session

@@ -54,6 +54,9 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     socket.on('session:started', (sessionData) => {
       console.log('[useSocket] Collaboration session started:', sessionData);
       setActiveSession(sessionData);
+      if (sessionData?.sessionId) {
+        socket.emit('session:join', { sessionId: sessionData.sessionId, userId });
+      }
     });
 
     socket.on('session:ended', () => {

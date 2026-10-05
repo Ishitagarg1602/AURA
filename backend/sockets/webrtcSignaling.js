@@ -167,7 +167,35 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
-   * 6. Notify Screen Sharing or Live Call Stopped
+   * 6. Notify Screen Sharing Started
+   */
+  socket.on('webrtc:screenshare_started', (data = {}, callback) => {
+    const { sessionId, targetUserId, senderName } = data;
+    const senderId = socket.userId || data.senderId;
+
+    const payload = {
+      sessionId,
+      senderId,
+      senderName: senderName || socket.username || 'Friend',
+      timestamp: new Date().toISOString()
+    };
+
+    if (targetUserId) {
+      io.to(`user:${targetUserId}`).emit('webrtc:screenshare_started_received', payload);
+    }
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:screenshare_started_received', payload);
+    }
+
+    console.log(`[WebRTC] Screen sharing started by ${senderId} in session ${sessionId}`);
+
+    if (typeof callback === 'function') {
+      callback({ success: true });
+    }
+  });
+
+  /**
+   * 7. Notify Screen Sharing or Live Call Stopped
    */
   socket.on('webrtc:stop_share', (data = {}, callback) => {
     const { sessionId, targetUserId, mode } = data;

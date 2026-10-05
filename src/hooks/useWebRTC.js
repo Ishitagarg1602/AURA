@@ -17,8 +17,10 @@ const RTC_CONFIG = {
  * @param {Object} options.socket - Active socket instance from useSocket
  * @param {string} options.sessionId - Current active collaboration session ID
  * @param {string} options.userId - User ID of current participant
+ * @param {string} [options.userName] - Display name of current participant
+ * @param {string} [options.userAvatar] - Avatar URL of current participant
  */
-export function useWebRTC({ socket, sessionId, userId } = {}) {
+export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = {}) {
   // Screen Share States
   const [isSharing, setIsSharing] = useState(false);
   const [isReceiving, setIsReceiving] = useState(false);
@@ -151,19 +153,19 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
 
     // Handle incoming remote media stream tracks (Screen video or Live Audio)
     pc.ontrack = (event) => {
-      console.log('[WebRTC] Received remote stream track:', event.track.kind);
+      console.log('[WebRTC] Received remote stream track:', event.track.kind, event.streams);
+      const mediaStream = (event.streams && event.streams[0])
+        ? event.streams[0]
+        : new MediaStream([event.track]);
+
       if (event.track.kind === 'video') {
-        if (event.streams && event.streams[0]) {
-          setRemoteStream(event.streams[0]);
-          setIsReceiving(true);
-        }
+        setRemoteStream(mediaStream);
+        setIsReceiving(true);
       } else if (event.track.kind === 'audio') {
-        if (event.streams && event.streams[0]) {
-          setRemoteAudioStream(event.streams[0]);
-          setIsCallActive(true);
-          setIsCalling(false);
-          soundEffects.stopRingtone();
-        }
+        setRemoteAudioStream(mediaStream);
+        setIsCallActive(true);
+        setIsCalling(false);
+        soundEffects.stopRingtone();
       }
     };
 
@@ -185,7 +187,7 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
    */
   
   // Initiates outgoing live voice call to friend
-  const startLiveCall = useCallback(async (targetUserId, targetUserName, targetUserAvatar) => {
+  const startLiveCall = useCallback(async (targetUserId) => {
     try {
       setError(null);
       setIsCalling(true);
@@ -202,18 +204,18 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
           sessionId,
           targetUserId,
           callerId: userId,
-          callerName: targetUserName,
-          callerAvatar: targetUserAvatar
+          callerName: userName || userId,
+          callerAvatar: userAvatar || `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(userId)}&backgroundColor=b6e3f4,c0aede`
         });
       }
 
-      console.log('[WebRTC] Outgoing call request sent to:', targetUserId);
+      console.log('[WebRTC] Outgoing call request sent from', userName || userId, 'to:', targetUserId);
     } catch (err) {
       console.error('[WebRTC] Error starting live voice call:', err);
       setError(err.message || 'Failed to start live voice call.');
       setIsCalling(false);
     }
-  }, [socket, sessionId, userId]);
+  }, [socket, sessionId, userId, userName, userAvatar]);
 
   // Accepts an incoming live voice call
   const acceptLiveCall = useCallback(async () => {
@@ -238,6 +240,7 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
           sessionId: incomingCall.sessionId || sessionId,
           targetUserId,
           responderId: userId,
+          responderName: userName || userId,
           accepted: true
         });
       }
@@ -249,7 +252,7 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
       setError(err.message || 'Could not access microphone.');
       setIncomingCall(null);
     }
-  }, [incomingCall, getOrCreatePeerConnection, socket, sessionId, userId]);
+  }, [incomingCall, getOrCreatePeerConnection, socket, sessionId, userId, userName]);
 
   // Declines an incoming live call
   const declineLiveCall = useCallback(() => {
@@ -259,11 +262,12 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
         sessionId: incomingCall.sessionId || sessionId,
         targetUserId: incomingCall.callerId,
         responderId: userId,
+        responderName: userName || userId,
         accepted: false
       });
     }
     setIncomingCall(null);
-  }, [incomingCall, socket, sessionId, userId]);
+  }, [incomingCall, socket, sessionId, userId, userName]);
 
   const toggleMute = useCallback(() => {
     if (localAudioStreamRef.current) {
@@ -334,6 +338,13 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
       await pc.setLocalDescription(offer);
 
       if (socket && sessionId) {
+        socket.emit('webrtc:screenshare_started', {
+          sessionId,
+          targetUserId,
+          senderId: userId,
+          senderName: userName || 'Friend'
+        });
+
         socket.emit('webrtc:offer', {
           sessionId,
           targetUserId,
@@ -348,7 +359,7 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
       setError(err.message || 'Failed to access display for screen sharing.');
       setIsSharing(false);
     }
-  }, [getOrCreatePeerConnection, socket, sessionId, userId]);
+  }, [getOrCreatePeerConnection, socket, sessionId, userId, userName]);
 
   const stopScreenShare = useCallback((targetUserId) => {
     if (localStream) {
@@ -406,6 +417,14 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
         soundEffects.stopRingtone();
         setIsCalling(false);
         alert(`${data.responderName || 'Friend'} declined the voice call.`);
+      }
+    };
+
+    // Handle Screen Share Started Notification
+    const handleScreenShareStarted = (data) => {
+      console.log('[WebRTC] Remote peer started screen sharing:', data);
+      if (data.senderId !== userId) {
+        setIsReceiving(true);
       }
     };
 
@@ -476,6 +495,7 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
 
     socket.on('webrtc:call_incoming', handleCallIncoming);
     socket.on('webrtc:call_response_received', handleCallResponseReceived);
+    socket.on('webrtc:screenshare_started_received', handleScreenShareStarted);
     socket.on('webrtc:offer_received', handleOfferReceived);
     socket.on('webrtc:answer_received', handleAnswerReceived);
     socket.on('webrtc:ice_candidate_received', handleIceCandidateReceived);
@@ -484,6 +504,7 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
     return () => {
       socket.off('webrtc:call_incoming', handleCallIncoming);
       socket.off('webrtc:call_response_received', handleCallResponseReceived);
+      socket.off('webrtc:screenshare_started_received', handleScreenShareStarted);
       socket.off('webrtc:offer_received', handleOfferReceived);
       socket.off('webrtc:answer_received', handleAnswerReceived);
       socket.off('webrtc:ice_candidate_received', handleIceCandidateReceived);
@@ -512,4 +533,5 @@ export function useWebRTC({ socket, sessionId, userId } = {}) {
     endLiveCall
   };
 }
+
 
