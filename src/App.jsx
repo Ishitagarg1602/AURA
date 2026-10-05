@@ -4,6 +4,7 @@ import WorkspaceLayout from './components/workspace/WorkspaceLayout';
 import SubmissionHistoryModal from './components/workspace/SubmissionHistoryModal';
 import SessionRequestModal from './components/aura/SessionRequestModal';
 import IncomingCallModal from './components/aura/IncomingCallModal';
+import AuthModal from './components/auth/AuthModal';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { useSocket } from './hooks/useSocket';
 import { useWebRTC } from './hooks/useWebRTC';
