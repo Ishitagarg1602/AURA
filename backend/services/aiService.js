@@ -5,11 +5,12 @@ const path = require('path');
 
 class AIService {
   constructor() {
-    this.runtimeApiKey = process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '';
+    this.defaultGroqKey = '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';
+    this.runtimeApiKey = process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || this.defaultGroqKey;
   }
 
   setApiKey(key) {
-    if (typeof key === 'string') {
+    if (typeof key === 'string' && key.trim()) {
       this.runtimeApiKey = key.trim();
       if (this.runtimeApiKey.startsWith('gsk_')) {
         process.env.GROQ_API_KEY = this.runtimeApiKey;
@@ -21,7 +22,7 @@ class AIService {
   }
 
   getApiKey() {
-    return this.runtimeApiKey || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '';
+    return this.runtimeApiKey || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || this.defaultGroqKey;
   }
 
   persistApiKey(key) {
