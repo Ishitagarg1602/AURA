@@ -114,6 +114,38 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
   }, []);
 
   /**
+   * Send Real-Time Code Sync Event
+   */
+  const sendCodeSync = useCallback((sessionId, code, language) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('code:sync', { sessionId, senderId: userId, code, language });
+  }, [userId]);
+
+  /**
+   * Send Real-Time Cursor Position Sync
+   */
+  const sendCursorSync = useCallback((sessionId, lineNumber, column) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('cursor:sync', { sessionId, senderId: userId, lineNumber, column });
+  }, [userId]);
+
+  /**
+   * Send Collaborative Dry-Run Canvas Draw Event
+   */
+  const sendScratchpadDraw = useCallback((sessionId, actionType, drawingData, variablesData) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('scratchpad:draw', { sessionId, senderId: userId, actionType, drawingData, variablesData });
+  }, [userId]);
+
+  /**
+   * Send Joint Socratic AI Hint Broadcast
+   */
+  const sendJointAiHint = useCallback((sessionId, hintText) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('session:ai_hint', { sessionId, senderId: userId, hintText });
+  }, [userId]);
+
+  /**
    * Event Listeners Registration Helpers
    */
   const onIncomingRequest = useCallback((handler) => {
@@ -146,6 +178,30 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     return () => socketRef.current?.off('voice:received', handler);
   }, []);
 
+  const onCodeSyncReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('code:sync_received', handler);
+    return () => socketRef.current?.off('code:sync_received', handler);
+  }, []);
+
+  const onCursorSyncReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('cursor:sync_received', handler);
+    return () => socketRef.current?.off('cursor:sync_received', handler);
+  }, []);
+
+  const onScratchpadReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('scratchpad:draw_received', handler);
+    return () => socketRef.current?.off('scratchpad:draw_received', handler);
+  }, []);
+
+  const onJointAiHintReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('session:ai_hint_received', handler);
+    return () => socketRef.current?.off('session:ai_hint_received', handler);
+  }, []);
+
   return {
     socket: socketRef.current,
     isConnected,
@@ -156,10 +212,19 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     respondToSessionRequest,
     endSession,
     sendVoiceMessageNotification,
+    sendCodeSync,
+    sendCursorSync,
+    sendScratchpadDraw,
+    sendJointAiHint,
     onIncomingRequest,
     onSessionStarted,
     onSessionDeclined,
     onSessionEnded,
-    onVoiceReceived
+    onVoiceReceived,
+    onCodeSyncReceived,
+    onCursorSyncReceived,
+    onScratchpadReceived,
+    onJointAiHintReceived
   };
 }
+

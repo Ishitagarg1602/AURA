@@ -2,7 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import HeaderNavbar from './components/common/HeaderNavbar';
 import WorkspaceLayout from './components/workspace/WorkspaceLayout';
 import SubmissionHistoryModal from './components/workspace/SubmissionHistoryModal';
-import AuthModal from './components/auth/AuthModal';
+import SessionRequestModal from './components/aura/SessionRequestModal';
+import IncomingCallModal from './components/aura/IncomingCallModal';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { useSocket } from './hooks/useSocket';
 import { useWebRTC } from './hooks/useWebRTC';
@@ -303,6 +304,16 @@ function MainCodingWorkspace() {
         problemSlug={selectedSlug}
         problemTitle={problem?.title || selectedSlug}
         onRestoreCode={handleRestoreCode}
+      />
+      <IncomingCallModal
+        incomingCall={webRtcHook.incomingCall}
+        onAccept={() => {
+          setIsAuraOpen(true);
+          webRtcHook.acceptLiveCall();
+        }}
+        onDecline={() => {
+          webRtcHook.declineLiveCall();
+        }}
       />
       <AuthModal
         isOpen={isAuthModalOpen}

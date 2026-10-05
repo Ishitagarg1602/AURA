@@ -107,6 +107,29 @@ class SoundEffects {
       });
     } catch (e) {}
   }
+  /**
+   * Play continuous soft ringtone chime for incoming voice calls
+   */
+  playRingtone() {
+    this.stopRingtone();
+    try {
+      this.playNotificationChime();
+      this.ringtoneInterval = setInterval(() => {
+        this.playNotificationChime();
+      }, 2000);
+    } catch (e) {}
+  }
+
+  /**
+   * Stop incoming call ringtone
+   */
+  stopRingtone() {
+    if (this.ringtoneInterval) {
+      clearInterval(this.ringtoneInterval);
+      this.ringtoneInterval = null;
+    }
+  }
 }
 
 export const soundEffects = new SoundEffects();
+

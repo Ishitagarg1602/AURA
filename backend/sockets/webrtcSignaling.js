@@ -6,7 +6,65 @@
 function registerWebRTCSignaling(io, socket) {
 
   /**
-   * Send WebRTC SDP Offer (Screen Sharer or Audio Caller -> Remote Peer)
+   * 1. Initiate Live Call Request (Caller -> Receiver)
+   */
+  socket.on('webrtc:call_request', (data = {}, callback) => {
+    const { sessionId, targetUserId, callerName, callerAvatar } = data;
+    const callerId = socket.userId || data.callerId;
+
+    const payload = {
+      sessionId,
+      callerId,
+      callerName: callerName || socket.username || 'Friend',
+      callerAvatar: callerAvatar || `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(callerId)}&backgroundColor=b6e3f4,c0aede`,
+      timestamp: new Date().toISOString()
+    };
+
+    if (targetUserId) {
+      io.to(`user:${targetUserId}`).emit('webrtc:call_incoming', payload);
+    }
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:call_incoming', payload);
+    }
+
+    console.log(`[WebRTC Call] Live call request sent from ${callerId} to ${targetUserId || 'session ' + sessionId}`);
+
+    if (typeof callback === 'function') {
+      callback({ success: true, payload });
+    }
+  });
+
+  /**
+   * 2. Respond to Live Call Request (Receiver -> Caller)
+   */
+  socket.on('webrtc:call_response', (data = {}, callback) => {
+    const { sessionId, targetUserId, accepted, responderName } = data;
+    const responderId = socket.userId || data.responderId;
+
+    const payload = {
+      sessionId,
+      responderId,
+      responderName: responderName || socket.username || 'Friend',
+      accepted: !!accepted,
+      timestamp: new Date().toISOString()
+    };
+
+    if (targetUserId) {
+      io.to(`user:${targetUserId}`).emit('webrtc:call_response_received', payload);
+    }
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:call_response_received', payload);
+    }
+
+    console.log(`[WebRTC Call] Call response (Accepted: ${accepted}) from ${responderId} to ${targetUserId || 'session'}`);
+
+    if (typeof callback === 'function') {
+      callback({ success: true });
+    }
+  });
+
+  /**
+   * 3. Send WebRTC SDP Offer (Screen Sharer or Audio Caller -> Remote Peer)
    */
   socket.on('webrtc:offer', (data = {}, callback) => {
     const { sessionId, targetUserId, sdp } = data;
@@ -26,11 +84,12 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
-    let roomTarget = socket.to(`session:${sessionId}`);
     if (targetUserId) {
-      roomTarget = roomTarget.to(`user:${targetUserId}`);
+      io.to(`user:${targetUserId}`).emit('webrtc:offer_received', payload);
     }
-    roomTarget.emit('webrtc:offer_received', payload);
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:offer_received', payload);
+    }
 
     console.log(`[WebRTC] Offer relayed from ${senderId} in session ${sessionId}`);
 
@@ -40,7 +99,7 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
-   * Send WebRTC SDP Answer (Remote Peer -> Screen Sharer or Audio Caller)
+   * 4. Send WebRTC SDP Answer (Remote Peer -> Screen Sharer or Audio Caller)
    */
   socket.on('webrtc:answer', (data = {}, callback) => {
     const { sessionId, targetUserId, sdp } = data;
@@ -60,11 +119,12 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
-    let roomTarget = socket.to(`session:${sessionId}`);
     if (targetUserId) {
-      roomTarget = roomTarget.to(`user:${targetUserId}`);
+      io.to(`user:${targetUserId}`).emit('webrtc:answer_received', payload);
     }
-    roomTarget.emit('webrtc:answer_received', payload);
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:answer_received', payload);
+    }
 
     console.log(`[WebRTC] Answer relayed from ${senderId} in session ${sessionId}`);
 
@@ -74,7 +134,7 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
-   * Relay WebRTC ICE Candidates (Peer <-> Peer)
+   * 5. Relay WebRTC ICE Candidates (Peer <-> Peer)
    */
   socket.on('webrtc:ice_candidate', (data = {}, callback) => {
     const { sessionId, targetUserId, candidate } = data;
@@ -94,11 +154,12 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
-    let roomTarget = socket.to(`session:${sessionId}`);
     if (targetUserId) {
-      roomTarget = roomTarget.to(`user:${targetUserId}`);
+      io.to(`user:${targetUserId}`).emit('webrtc:ice_candidate_received', payload);
     }
-    roomTarget.emit('webrtc:ice_candidate_received', payload);
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:ice_candidate_received', payload);
+    }
 
     if (typeof callback === 'function') {
       callback({ success: true });
@@ -106,23 +167,25 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
-   * Notify Screen Sharing or Live Call Stopped
+   * 6. Notify Screen Sharing or Live Call Stopped
    */
   socket.on('webrtc:stop_share', (data = {}, callback) => {
-    const { sessionId, targetUserId } = data;
+    const { sessionId, targetUserId, mode } = data;
     const senderId = socket.userId || data.senderId;
 
     const payload = {
       sessionId,
       senderId,
+      mode: mode || 'all',
       timestamp: new Date().toISOString()
     };
 
-    let roomTarget = io.to(`session:${sessionId}`);
     if (targetUserId) {
-      roomTarget = roomTarget.to(`user:${targetUserId}`);
+      io.to(`user:${targetUserId}`).emit('webrtc:screen_share_stopped', payload);
     }
-    roomTarget.emit('webrtc:screen_share_stopped', payload);
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('webrtc:screen_share_stopped', payload);
+    }
     console.log(`[WebRTC] Media streaming stopped by ${senderId} in session ${sessionId}`);
 
     if (typeof callback === 'function') {
@@ -134,3 +197,4 @@ function registerWebRTCSignaling(io, socket) {
 module.exports = {
   registerWebRTCSignaling
 };
+

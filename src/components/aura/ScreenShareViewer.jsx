@@ -64,7 +64,11 @@ export default function ScreenShareViewer({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '0.9rem' }}>🖥️</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+            <line x1="8" y1="21" x2="16" y2="21"/>
+            <line x1="12" y1="17" x2="12" y2="21"/>
+          </svg>
           <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
             Peer Screen Sharing
           </span>
@@ -113,7 +117,7 @@ export default function ScreenShareViewer({
                 cursor: 'pointer'
               }}
             >
-              {isFullscreen ? '↙ Exit' : '⛶ Fullscreen'}
+              {isFullscreen ? 'Exit' : 'Fullscreen'}
             </button>
           )}
 
@@ -215,7 +219,7 @@ export default function ScreenShareViewer({
                 fontWeight: 600
               }}
             >
-              📺 Broadcasting your screen to {targetFriendName}
+              Broadcasting your screen to {targetFriendName}
             </div>
           </div>
         ) : (
@@ -240,10 +244,14 @@ export default function ScreenShareViewer({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '1.4rem'
+                color: 'var(--accent-color)'
               }}
             >
-              🖥️
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                <line x1="8" y1="21" x2="16" y2="21"/>
+                <line x1="12" y1="17" x2="12" y2="21"/>
+              </svg>
             </div>
             <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
               No Screen Currently Shared
@@ -264,7 +272,7 @@ export default function ScreenShareViewer({
             fontSize: '0.75rem'
           }}
         >
-          ⚠️ {error}
+          {error}
         </div>
       )}
     </div>

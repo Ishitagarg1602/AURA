@@ -235,6 +235,75 @@ function registerFriendSessionHandlers(io, socket) {
   });
 
   /**
+   * Real-Time Code Sync Event (User A -> User B)
+   */
+  socket.on('code:sync', (data = {}, callback) => {
+    const { sessionId, senderId, code, language } = data;
+    if (sessionId && code !== undefined) {
+      socket.to(`session:${sessionId}`).emit('code:sync_received', {
+        sessionId,
+        senderId: senderId || socket.userId,
+        senderName: socket.username || 'Friend',
+        code,
+        language,
+        timestamp: new Date().toISOString()
+      });
+    }
+    if (typeof callback === 'function') callback({ success: true });
+  });
+
+  /**
+   * Real-Time Cursor & Active Line Sync Event
+   */
+  socket.on('cursor:sync', (data = {}) => {
+    const { sessionId, senderId, lineNumber, column } = data;
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('cursor:sync_received', {
+        sessionId,
+        senderId: senderId || socket.userId,
+        senderName: socket.username || 'Friend',
+        lineNumber,
+        column,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
+  /**
+   * Real-Time Collaborative Scratchpad / Dry-Run Canvas Sync
+   */
+  socket.on('scratchpad:draw', (data = {}) => {
+    const { sessionId, senderId, actionType, drawingData, variablesData } = data;
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('scratchpad:draw_received', {
+        sessionId,
+        senderId: senderId || socket.userId,
+        senderName: socket.username || 'Friend',
+        actionType,
+        drawingData,
+        variablesData,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
+  /**
+   * Joint Socratic AI Hint Broadcast Event
+   */
+  socket.on('session:ai_hint', (data = {}) => {
+    const { sessionId, senderId, hintText } = data;
+    if (sessionId && hintText) {
+      io.to(`session:${sessionId}`).emit('session:ai_hint_received', {
+        sessionId,
+        senderId: senderId || socket.userId,
+        senderName: socket.username || 'Friend',
+        hintText,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
+  /**
    * Handle Socket Disconnect
    */
   socket.on('disconnect', () => {

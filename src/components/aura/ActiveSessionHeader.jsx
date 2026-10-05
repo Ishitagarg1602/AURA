@@ -70,8 +70,9 @@ export default function ActiveSessionHeader({ session, friendProfile, onEndSessi
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem' }}>
             <span style={{ color: 'var(--badge-success-text)', fontWeight: 600 }}>● Live Session</span>
             <span style={{ color: 'var(--text-muted)' }}>•</span>
-            <span style={{ color: 'var(--text-secondary)', fontFamily: 'monospace' }}>
-              ⏱ {formatTimer(elapsedSec)}
+            <span style={{ color: 'var(--text-secondary)', fontFamily: 'monospace', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>{formatTimer(elapsedSec)}</span>
             </span>
           </div>
         </div>

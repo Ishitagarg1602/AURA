@@ -3,6 +3,8 @@ import ActiveSessionHeader from './ActiveSessionHeader';
 import VoiceMessageRecorder from './VoiceMessageRecorder';
 import VoiceMessagePlayer from './VoiceMessagePlayer';
 import ScreenShareViewer from './ScreenShareViewer';
+import ChatGPTVoiceOrb from './ChatGPTVoiceOrb';
+import CollaborativeScratchpad from './CollaborativeScratchpad';
 import { useAuth, DEMO_ACCOUNTS } from '../../hooks/useAuth';
 import { soundEffects } from '../../utils/soundEffects';
 
@@ -31,7 +33,9 @@ export default function TalkWithFriendPane({
     localStream = null,
     remoteStream = null,
     isCallActive = false,
+    isCalling = false,
     isMuted = false,
+    audioLevel = 0,
     error: rtcError = null,
     startScreenShare = () => {},
     stopScreenShare = () => {},
@@ -51,14 +55,21 @@ export default function TalkWithFriendPane({
   const [pendingFriendId, setPendingFriendId] = useState(null);
   const [declineNotice, setDeclineNotice] = useState(null);
 
-  // Active Session Sub-tab: 'voice' | 'screen'
-  const [activeTab, setActiveTab] = useState('voice');
+  // Active Session Sub-tab: 'call' | 'voice' | 'screen'
+  const [activeTab, setActiveTab] = useState('call');
 
   // Voice Messages History State
   const [voiceMessages, setVoiceMessages] = useState([]);
   const voiceFeedEndRef = useRef(null);
 
-  // 1. Fetch Friends from Person 3's REST API
+  // Auto-switch tab to 'call' if call starts
+  useEffect(() => {
+    if (isCallActive || isCalling) {
+      setActiveTab('call');
+    }
+  }, [isCallActive, isCalling]);
+
+  // 1. Fetch Friends from REST API
   const fetchFriends = useCallback(async () => {
     try {
       setIsLoadingFriends(true);
@@ -81,7 +92,7 @@ export default function TalkWithFriendPane({
     fetchFriends();
   }, [fetchFriends]);
 
-  // 2. Fetch Voice Messages when a collaboration session is active
+  // 2. Fetch Voice Messages when collaboration session is active
   const fetchSessionVoiceMessages = useCallback(async (sessionId) => {
     if (!sessionId) return;
     try {
@@ -131,7 +142,7 @@ export default function TalkWithFriendPane({
       const friendObj = friends.find((f) => f.userId === data?.targetId) || DEMO_ACCOUNTS.find((a) => a.userId === data?.targetId);
       const friendName = friendObj ? friendObj.fullName : 'Your friend';
       setPendingFriendId(null);
-      setDeclineNotice(`${friendName} isn't available right now for a session.`);
+      setDeclineNotice(`${friendName} is not available right now.`);
       setTimeout(() => setDeclineNotice(null), 8000);
     });
     return () => {
@@ -235,101 +246,7 @@ export default function TalkWithFriendPane({
           onEndSession={() => endSession(activeSession.sessionId)}
         />
 
-        {/* Live Real-Time Voice Call Toolbar (Discord/ChatGPT Voice Call) */}
-        <div
-          style={{
-            padding: '8px 14px',
-            backgroundColor: isCallActive ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-tertiary)',
-            borderBottom: '1px solid var(--border-color)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '1rem' }}>{isCallActive ? '📞' : '🎧'}</span>
-            <div>
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: isCallActive ? 'var(--badge-success-text)' : 'var(--text-primary)'
-                }}
-              >
-                {isCallActive
-                  ? isMuted
-                    ? 'Live Audio Call (Muted)'
-                    : '● Live Voice Call Active'
-                  : 'Live Audio Call'}
-              </div>
-              <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
-                {isCallActive
-                  ? 'Speaking in real-time with zero delay'
-                  : 'Talk live without recording voice notes'}
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {isCallActive ? (
-              <>
-                <button
-                  onClick={toggleMute}
-                  style={{
-                    padding: '4px 10px',
-                    backgroundColor: isMuted ? 'var(--badge-warning-bg)' : 'var(--bg-secondary)',
-                    color: isMuted ? 'var(--badge-warning-text)' : 'var(--text-primary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '6px',
-                    fontSize: '0.74rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {isMuted ? '🔇 Unmute' : '🎙️ Mute'}
-                </button>
-                <button
-                  onClick={() => endLiveCall(activeFriendId)}
-                  style={{
-                    padding: '4px 10px',
-                    backgroundColor: 'var(--badge-error-bg)',
-                    color: 'var(--badge-error-text)',
-                    border: '1px solid var(--badge-error-border)',
-                    borderRadius: '6px',
-                    fontSize: '0.74rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  End Call
-                </button>
-              </>
-            ) : (
-              <button
-                onClick={() => startLiveCall(activeFriendId)}
-                style={{
-                  padding: '5px 12px',
-                  backgroundColor: '#10b981',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '6px',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
-                }}
-              >
-                <span>📞 Start Call</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Sub-tab navigation: Voice Notes vs Screen Share */}
+        {/* Navigation Sub-Tabs: Live Voice Call (ChatGPT Orb), Dry-Run Board, Voice Notes, Screen Share */}
         <div
           style={{
             display: 'flex',
@@ -337,30 +254,99 @@ export default function TalkWithFriendPane({
             backgroundColor: 'var(--bg-tertiary)'
           }}
         >
+          {/* Sub-Tab 1: Live Voice Call (ChatGPT Orb) */}
+          <button
+            onClick={() => setActiveTab('call')}
+            style={{
+              flex: 1,
+              padding: '9px 0',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'call' ? '2px solid var(--accent-color)' : '2px solid transparent',
+              color: activeTab === 'call' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              fontWeight: activeTab === 'call' ? 700 : 500,
+              fontSize: '0.76rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px'
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+            <span>Live Call</span>
+            {isCallActive && (
+              <span
+                style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  backgroundColor: '#10b981',
+                  boxShadow: '0 0 6px #10b981'
+                }}
+              />
+            )}
+          </button>
+
+          {/* Sub-Tab 2: Dry-Run Scratchpad */}
+          <button
+            onClick={() => setActiveTab('scratchpad')}
+            style={{
+              flex: 1,
+              padding: '9px 0',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'scratchpad' ? '2px solid var(--accent-color)' : '2px solid transparent',
+              color: activeTab === 'scratchpad' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              fontWeight: activeTab === 'scratchpad' ? 700 : 500,
+              fontSize: '0.76rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px'
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+            <span>Dry-Run Board</span>
+          </button>
+
+          {/* Sub-Tab 3: Voice Notes */}
           <button
             onClick={() => setActiveTab('voice')}
             style={{
               flex: 1,
-              padding: '10px 0',
+              padding: '9px 0',
               background: 'transparent',
               border: 'none',
               borderBottom: activeTab === 'voice' ? '2px solid var(--accent-color)' : '2px solid transparent',
               color: activeTab === 'voice' ? 'var(--text-primary)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'voice' ? 700 : 500,
-              fontSize: '0.82rem',
+              fontSize: '0.76rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px'
+              gap: '4px'
             }}
           >
-            <span>🎙️ Voice Notes</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+            <span>Voice Notes</span>
             {voiceMessages.length > 0 && (
               <span
                 style={{
-                  fontSize: '0.68rem',
-                  padding: '1px 5px',
+                  fontSize: '0.62rem',
+                  padding: '1px 4px',
                   backgroundColor: 'var(--accent-color)',
                   color: '#fff',
                   borderRadius: '10px',
@@ -371,30 +357,37 @@ export default function TalkWithFriendPane({
               </span>
             )}
           </button>
+
+          {/* Sub-Tab 4: Screen Share */}
           <button
             onClick={() => setActiveTab('screen')}
             style={{
               flex: 1,
-              padding: '10px 0',
+              padding: '9px 0',
               background: 'transparent',
               border: 'none',
               borderBottom: activeTab === 'screen' ? '2px solid var(--accent-color)' : '2px solid transparent',
               color: activeTab === 'screen' ? 'var(--text-primary)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'screen' ? 700 : 500,
-              fontSize: '0.82rem',
+              fontSize: '0.76rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px'
+              gap: '4px'
             }}
           >
-            <span>🖥️ Screen Share</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+              <line x1="8" y1="21" x2="16" y2="21"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+            <span>Screen Share</span>
             {(isSharing || isReceiving) && (
               <span
                 style={{
-                  width: '8px',
-                  height: '8px',
+                  width: '6px',
+                  height: '6px',
                   borderRadius: '50%',
                   backgroundColor: '#10b981',
                   boxShadow: '0 0 6px #10b981'
@@ -404,10 +397,37 @@ export default function TalkWithFriendPane({
           </button>
         </div>
 
-        {/* Tab 1 Content: Voice Messages & Recorder */}
+        {/* Tab 1 Content: ChatGPT Voice Orb (Live Voice Call View) */}
+        {activeTab === 'call' && (
+          <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
+            <ChatGPTVoiceOrb
+              isCallActive={isCallActive}
+              isCalling={isCalling}
+              isMuted={isMuted}
+              audioLevel={audioLevel}
+              friendProfile={activeFriendProfile}
+              onToggleMute={toggleMute}
+              onEndCall={() => endLiveCall(activeFriendId)}
+              onStartCall={() => startLiveCall(activeFriendId, activeFriendProfile.fullName, activeFriendProfile.avatar)}
+            />
+          </div>
+        )}
+
+        {/* Tab 2 Content: Collaborative Dry-Run Scratchpad */}
+        {activeTab === 'scratchpad' && (
+          <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
+            <CollaborativeScratchpad
+              sessionId={activeSession.sessionId}
+              currentUserId={currentUserId}
+              socketHook={socketHook}
+              friendName={activeFriendProfile.fullName}
+            />
+          </div>
+        )}
+
+        {/* Tab 3 Content: Voice Messages & Recorder */}
         {activeTab === 'voice' && (
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            {/* Voice Messages History Feed */}
             <div
               style={{
                 flex: 1,
@@ -425,13 +445,11 @@ export default function TalkWithFriendPane({
                     color: 'var(--text-muted)'
                   }}
                 >
-                  <div style={{ fontSize: '1.8rem', marginBottom: '8px' }}>🎙️</div>
                   <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                     No Voice Notes Yet
                   </div>
                   <p style={{ fontSize: '0.75rem', marginTop: '4px' }}>
-                    Press the button below to record and send an asynchronous voice note to{' '}
-                    <strong>{activeFriendProfile.fullName}</strong>.
+                    Record and send async voice messages to <strong>{activeFriendProfile.fullName}</strong>.
                   </p>
                 </div>
               ) : (
@@ -446,7 +464,6 @@ export default function TalkWithFriendPane({
               <div ref={voiceFeedEndRef} />
             </div>
 
-            {/* Voice Message Recorder Dock */}
             <VoiceMessageRecorder
               sessionId={activeSession.sessionId}
               senderId={currentUserId}
@@ -457,7 +474,7 @@ export default function TalkWithFriendPane({
           </div>
         )}
 
-        {/* Tab 2 Content: Screen Share Viewer */}
+        {/* Tab 4 Content: Screen Share Viewer */}
         {activeTab === 'screen' && (
           <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
             <ScreenShareViewer
@@ -516,10 +533,16 @@ export default function TalkWithFriendPane({
             border: 'none',
             color: 'var(--text-secondary)',
             cursor: 'pointer',
-            fontSize: '0.85rem'
+            padding: '4px',
+            display: 'flex',
+            alignItems: 'center'
           }}
         >
-          🔄
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M23 4v6h-6"/>
+            <path d="M1 20v-6h6"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
         </button>
       </div>
 
@@ -587,19 +610,16 @@ export default function TalkWithFriendPane({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '4px',
+                  gap: '5px',
                   transition: 'all 0.15s ease'
                 }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = 'var(--accent-color)';
-                  e.currentTarget.style.color = '#ffffff';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = 'var(--bg-secondary)';
-                  e.currentTarget.style.color = 'var(--accent-color)';
-                }}
               >
-                <span>👤 Switch to {acc.fullName.split(' ')[0]}</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                  <circle cx="8.5" cy="7" r="4"/>
+                  <polyline points="17 11 19 13 23 9"/>
+                </svg>
+                <span>Switch to {acc.fullName.split(' ')[0]}</span>
               </button>
             );
           })}
@@ -616,13 +636,11 @@ export default function TalkWithFriendPane({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '10px',
-            animation: 'fade-in 0.2s ease-out'
+            gap: '10px'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--badge-error-text)', fontWeight: 600 }}>
-            <span>⚠️</span>
-            <span>{declineNotice}</span>
+          <div style={{ fontSize: '0.8rem', color: 'var(--badge-error-text)', fontWeight: 600 }}>
+            {declineNotice}
           </div>
           <button
             onClick={() => setDeclineNotice(null)}
@@ -654,7 +672,6 @@ export default function TalkWithFriendPane({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem' }}>
-            <span style={{ animation: 'aura-pulse 1s infinite' }}>⏳</span>
             <span style={{ color: 'var(--badge-warning-text)', fontWeight: 600 }}>
               Session request sent. Waiting for friend to accept...
             </span>
@@ -692,11 +709,10 @@ export default function TalkWithFriendPane({
               fontSize: '0.8rem'
             }}
           >
-            ⚠️ {friendError}
+            {friendError}
           </div>
         ) : friends.length === 0 ? (
           <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            <div style={{ fontSize: '1.8rem', marginBottom: '8px' }}>👥</div>
             <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
               No friends added yet
             </div>
@@ -799,7 +815,6 @@ export default function TalkWithFriendPane({
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    <span>⚡</span>
                     <span>{isPending ? 'Requesting...' : 'Start Session'}</span>
                   </button>
                 </div>
