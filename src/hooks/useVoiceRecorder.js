@@ -127,7 +127,7 @@ export function useVoiceRecorder() {
   /**
    * Upload / Send Voice Recording Payload
    */
-  const sendVoiceRecording = useCallback(async ({ sessionId, senderId, receiverId, sendViaSocketFn }) => {
+  const sendVoiceRecording = useCallback(async ({ sessionId, senderId, senderName, receiverId, sendViaSocketFn }) => {
     if (!audioBlob) {
       throw new Error('No audio recording available to send.');
     }
@@ -141,6 +141,7 @@ export function useVoiceRecorder() {
       const payload = {
         sessionId: sessionId || 'default_session',
         senderId,
+        senderName,
         receiverId: receiverId || '',
         audioData: base64Audio,
         durationSec: recordingTime || 1,

@@ -4,6 +4,7 @@ import { useVoiceRecorder } from '../../hooks/useVoiceRecorder';
 export default function VoiceMessageRecorder({
   sessionId,
   senderId,
+  senderName,
   receiverId,
   sendViaSocketFn,
   onSentSuccess
@@ -47,6 +48,7 @@ export default function VoiceMessageRecorder({
     const ok = await sendVoiceRecording({
       sessionId,
       senderId,
+      senderName,
       receiverId,
       sendViaSocketFn
     });

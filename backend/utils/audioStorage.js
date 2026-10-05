@@ -58,7 +58,7 @@ function saveMetadataIndex(records) {
  * @param {string} [payload.mimeType='audio/webm']
  * @returns {Object} Voice message record
  */
-function saveVoiceMessage({ sessionId, senderId, receiverId, audioData, durationSec = 0, mimeType = 'audio/webm' }) {
+function saveVoiceMessage({ sessionId, senderId, senderName: inputSenderName, receiverId, audioData, durationSec = 0, mimeType = 'audio/webm' }) {
   ensureStorageDirectory();
 
   const messageId = `msg_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
@@ -92,7 +92,7 @@ function saveVoiceMessage({ sessionId, senderId, receiverId, audioData, duration
 
   const audioUrl = `/api/voice/audio/${filename}`;
   const senderUser = userStore.findById(senderId);
-  const senderName = senderUser ? senderUser.fullName : (senderId === 'usr_saanvi' ? 'Saanvi Gupta' : 'Friend');
+  const senderName = inputSenderName || (senderUser ? senderUser.fullName : (senderId === 'usr_saanvi' ? 'Saanvi Gupta' : 'Friend'));
 
   const record = {
     messageId,

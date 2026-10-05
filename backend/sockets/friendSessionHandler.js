@@ -173,7 +173,7 @@ function registerFriendSessionHandlers(io, socket) {
    */
   socket.on('voice:send', (data = {}, callback) => {
     try {
-      const { sessionId, senderId, receiverId, audioData, durationSec, mimeType } = data;
+      const { sessionId, senderId, senderName, receiverId, audioData, durationSec, mimeType } = data;
 
       if (!sessionId || !senderId || !audioData) {
         const errRes = { success: false, error: 'sessionId, senderId, and audioData are required.' };
@@ -185,6 +185,7 @@ function registerFriendSessionHandlers(io, socket) {
       const messageRecord = audioStorage.saveVoiceMessage({
         sessionId,
         senderId,
+        senderName: senderName || socket.username || 'Friend',
         receiverId: receiverId || '',
         audioData,
         durationSec: durationSec || 0,
@@ -209,6 +210,38 @@ function registerFriendSessionHandlers(io, socket) {
       if (typeof callback === 'function') {
         callback({ success: false, error: err.message });
       }
+    }
+  });
+
+  /**
+   * Real-Time Text Chat Messaging Event
+   */
+  socket.on('chat:send', (data = {}, callback) => {
+    try {
+      const { sessionId, senderId, senderName, text } = data;
+      if (!sessionId || !text) {
+        if (typeof callback === 'function') callback({ success: false, error: 'sessionId and text are required.' });
+        return;
+      }
+
+      const chatPayload = {
+        messageId: `chat_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        sessionId,
+        senderId: senderId || socket.userId,
+        senderName: senderName || socket.username || 'Friend',
+        text: text.trim(),
+        timestamp: new Date().toISOString()
+      };
+
+      io.to(`session:${sessionId}`).emit('chat:received', chatPayload);
+      console.log(`[Chat] Real-time message broadcast from ${chatPayload.senderName} in session ${sessionId}`);
+
+      if (typeof callback === 'function') {
+        callback({ success: true, message: chatPayload });
+      }
+    } catch (err) {
+      console.error('[Chat] Error in chat:send:', err);
+      if (typeof callback === 'function') callback({ success: false, error: err.message });
     }
   });
 

@@ -202,6 +202,25 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     return () => socketRef.current?.off('session:ai_hint_received', handler);
   }, []);
 
+  /**
+   * Send Real-Time Text Chat Message in Session
+   */
+  const sendChatMessage = useCallback((sessionId, text, callback) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('chat:send', {
+      sessionId,
+      senderId: userId,
+      senderName: username,
+      text
+    }, callback);
+  }, [userId, username]);
+
+  const onChatReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('chat:received', handler);
+    return () => socketRef.current?.off('chat:received', handler);
+  }, []);
+
   return {
     socket: socketRef.current,
     isConnected,
@@ -216,6 +235,7 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     sendCursorSync,
     sendScratchpadDraw,
     sendJointAiHint,
+    sendChatMessage,
     onIncomingRequest,
     onSessionStarted,
     onSessionDeclined,
@@ -224,7 +244,8 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     onCodeSyncReceived,
     onCursorSyncReceived,
     onScratchpadReceived,
-    onJointAiHintReceived
+    onJointAiHintReceived,
+    onChatReceived
   };
 }
 
