@@ -1,4 +1,5 @@
-const app = require('./server');
+const serverModule = require('./server');
+const app = serverModule.app || serverModule;
 const http = require('http');
 
 let server;

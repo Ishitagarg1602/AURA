@@ -1,0 +1,163 @@
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { io } from 'socket.io-client';
+
+const SOCKET_SERVER_URL = 'http://localhost:5000';
+
+/**
+ * Custom React Hook for managing Real-Time Socket.io connections & events
+ * @param {Object} options
+ * @param {string} [options.userId]
+ * @param {string} [options.username]
+ * @param {boolean} [options.autoConnect=true]
+ */
+export function useSocket({ userId, username, autoConnect = true } = {}) {
+  const [isConnected, setIsConnected] = useState(false);
+  const [onlineUsers, setOnlineUsers] = useState([]);
+  const [activeSession, setActiveSession] = useState(null);
+  const socketRef = useRef(null);
+
+  // Initialize socket instance
+  useEffect(() => {
+    if (!autoConnect) return;
+
+    const socket = io(SOCKET_SERVER_URL, {
+      transports: ['websocket', 'polling'],
+      autoConnect: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 1000
+    });
+
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      console.log('[useSocket] Connected to Socket.io server:', socket.id);
+      setIsConnected(true);
+
+      if (userId) {
+        socket.emit('user:connect', { userId, username });
+      }
+    });
+
+    socket.on('disconnect', (reason) => {
+      console.log('[useSocket] Disconnected from server:', reason);
+      setIsConnected(false);
+    });
+
+    socket.on('user:online_list', (data) => {
+      if (data && Array.isArray(data.onlineUsers)) {
+        setOnlineUsers(data.onlineUsers);
+      }
+    });
+
+    socket.on('session:started', (sessionData) => {
+      console.log('[useSocket] Collaboration session started:', sessionData);
+      setActiveSession(sessionData);
+    });
+
+    socket.on('session:ended', () => {
+      console.log('[useSocket] Collaboration session ended');
+      setActiveSession(null);
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [userId, username, autoConnect]);
+
+  /**
+   * Explicitly register/authenticate user identity
+   */
+  const registerUser = useCallback((uId, uName) => {
+    if (socketRef.current && socketRef.current.connected) {
+      socketRef.current.emit('user:connect', { userId: uId, username: uName });
+    }
+  }, []);
+
+  /**
+   * Send Session Request to Friend
+   */
+  const sendSessionRequest = useCallback((targetId, problemContext, callback) => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('session:request', {
+      requesterId: userId,
+      requesterName: username,
+      targetId,
+      problemContext
+    }, callback);
+  }, [userId, username]);
+
+  /**
+   * Respond to Session Request (Accept / Decline)
+   */
+  const respondToSessionRequest = useCallback((requestId, accepted, callback) => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('session:response', { requestId, accepted }, callback);
+  }, []);
+
+  /**
+   * Terminate Active Collaboration Session
+   */
+  const endSession = useCallback((sessionId, callback) => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('session:end', { sessionId, userId }, callback);
+    setActiveSession(null);
+  }, [userId]);
+
+  /**
+   * Send Voice Message Notification
+   */
+  const sendVoiceMessageNotification = useCallback((messagePayload, callback) => {
+    if (!socketRef.current) return;
+    socketRef.current.emit('voice:send', messagePayload, callback);
+  }, []);
+
+  /**
+   * Event Listeners Registration Helpers
+   */
+  const onIncomingRequest = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('session:incoming_request', handler);
+    return () => socketRef.current?.off('session:incoming_request', handler);
+  }, []);
+
+  const onSessionStarted = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('session:started', handler);
+    return () => socketRef.current?.off('session:started', handler);
+  }, []);
+
+  const onSessionDeclined = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('session:declined', handler);
+    return () => socketRef.current?.off('session:declined', handler);
+  }, []);
+
+  const onSessionEnded = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('session:ended', handler);
+    return () => socketRef.current?.off('session:ended', handler);
+  }, []);
+
+  const onVoiceReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('voice:received', handler);
+    return () => socketRef.current?.off('voice:received', handler);
+  }, []);
+
+  return {
+    socket: socketRef.current,
+    isConnected,
+    onlineUsers,
+    activeSession,
+    registerUser,
+    sendSessionRequest,
+    respondToSessionRequest,
+    endSession,
+    sendVoiceMessageNotification,
+    onIncomingRequest,
+    onSessionStarted,
+    onSessionDeclined,
+    onSessionEnded,
+    onVoiceReceived
+  };
+}

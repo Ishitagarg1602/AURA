@@ -1,0 +1,271 @@
+const audioStorage = require('../utils/audioStorage');
+
+// Active user presence map: userId -> { socketId, userId, username, connectedAt }
+const connectedUsers = new Map();
+
+// Active collaboration sessions map: sessionId -> { sessionId, participants: [userId1, userId2], startedAt }
+const activeSessions = new Map();
+
+// Pending session requests: requestId -> { requestId, requesterId, requesterName, targetId, problemContext, timestamp }
+const pendingRequests = new Map();
+
+/**
+ * Register Friend Collaboration Session Handlers for a connected socket
+ * @param {import('socket.io').Server} io
+ * @param {import('socket.io').Socket} socket
+ */
+function registerFriendSessionHandlers(io, socket) {
+
+  /**
+   * Register User Connection & Presence
+   */
+  socket.on('user:connect', (data = {}) => {
+    const userId = data.userId || socket.id;
+    const username = data.username || `User_${userId.substring(0, 6)}`;
+
+    // Store user presence
+    connectedUsers.set(userId, {
+      socketId: socket.id,
+      userId,
+      username,
+      connectedAt: new Date().toISOString()
+    });
+
+    // Tag socket with user identity
+    socket.userId = userId;
+    socket.username = username;
+
+    // Join personal notification room
+    socket.join(`user:${userId}`);
+
+    console.log(`[Socket] User connected & registered: ${username} (${userId})`);
+
+    // Broadcast updated online status list to all clients
+    broadcastOnlineUsers(io);
+  });
+
+  /**
+   * Query Online Friends/Users
+   */
+  socket.on('user:get_online', (callback) => {
+    const onlineList = Array.from(connectedUsers.values()).map(u => ({
+      userId: u.userId,
+      username: u.username
+    }));
+    if (typeof callback === 'function') {
+      callback({ success: true, onlineUsers: onlineList });
+    } else {
+      socket.emit('user:online_list', { onlineUsers: onlineList });
+    }
+  });
+
+  /**
+   * Send Collaboration Session Request (User A -> User B)
+   */
+  socket.on('session:request', (data = {}, callback) => {
+    const { requesterId, requesterName, targetId, problemContext } = data;
+
+    if (!targetId || !requesterId) {
+      const errRes = { success: false, error: 'requesterId and targetId are required.' };
+      if (typeof callback === 'function') callback(errRes);
+      return;
+    }
+
+    const targetUser = connectedUsers.get(targetId);
+
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const requestPayload = {
+      requestId,
+      requesterId,
+      requesterName: requesterName || socket.username || requesterId,
+      targetId,
+      problemContext: problemContext || { title: 'Coding Problem', slug: 'two-sum' },
+      timestamp: new Date().toISOString()
+    };
+
+    pendingRequests.set(requestId, requestPayload);
+
+    // If target friend is online, notify them in real time
+    if (targetUser && targetUser.socketId) {
+      io.to(`user:${targetId}`).emit('session:incoming_request', requestPayload);
+      console.log(`[Session] Request sent from ${requesterId} to ${targetId} (Req ID: ${requestId})`);
+    } else {
+      console.log(`[Session] Target user ${targetId} is currently offline.`);
+    }
+
+    if (typeof callback === 'function') {
+      callback({
+        success: true,
+        requestId,
+        targetOnline: !!(targetUser && targetUser.socketId),
+        message: targetUser ? 'Request sent to friend.' : 'Friend is offline.'
+      });
+    }
+  });
+
+  /**
+   * Accept / Decline Collaboration Session Request (User B -> User A)
+   */
+  socket.on('session:response', (data = {}, callback) => {
+    const { requestId, accepted } = data;
+    const requestPayload = pendingRequests.get(requestId);
+
+    if (!requestPayload) {
+      const errRes = { success: false, error: 'Session request not found or expired.' };
+      if (typeof callback === 'function') callback(errRes);
+      return;
+    }
+
+    const { requesterId, targetId, requesterName } = requestPayload;
+    pendingRequests.delete(requestId);
+
+    if (accepted) {
+      const sessionId = `sess_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const sessionData = {
+        sessionId,
+        requestId,
+        participants: [requesterId, targetId],
+        startedAt: new Date().toISOString()
+      };
+
+      activeSessions.set(sessionId, sessionData);
+
+      // Add requester and receiver sockets to session socket room
+      const requesterSocket = getSocketByUserId(io, requesterId);
+      const receiverSocket = getSocketByUserId(io, targetId);
+
+      if (requesterSocket) requesterSocket.join(`session:${sessionId}`);
+      if (receiverSocket) receiverSocket.join(`session:${sessionId}`);
+
+      // Emit session started event to both participants
+      io.to(`user:${requesterId}`).emit('session:started', sessionData);
+      io.to(`user:${targetId}`).emit('session:started', sessionData);
+      io.to(`session:${sessionId}`).emit('session:status_update', { status: 'ACTIVE', sessionId });
+
+      console.log(`[Session] Collaboration session STARTED: ${sessionId} between ${requesterId} and ${targetId}`);
+
+      if (typeof callback === 'function') {
+        callback({ success: true, sessionId, status: 'ACCEPTED' });
+      }
+    } else {
+      // Notify requester that target friend declined
+      io.to(`user:${requesterId}`).emit('session:declined', {
+        requestId,
+        targetId,
+        message: 'Friend declined the collaboration session request.'
+      });
+
+      console.log(`[Session] Collaboration session DECLINED by ${targetId}`);
+
+      if (typeof callback === 'function') {
+        callback({ success: true, status: 'DECLINED' });
+      }
+    }
+  });
+
+  /**
+   * Send Real-Time Voice Message in Session
+   */
+  socket.on('voice:send', (data = {}, callback) => {
+    try {
+      const { sessionId, senderId, receiverId, audioData, durationSec, mimeType } = data;
+
+      if (!sessionId || !senderId || !audioData) {
+        const errRes = { success: false, error: 'sessionId, senderId, and audioData are required.' };
+        if (typeof callback === 'function') callback(errRes);
+        return;
+      }
+
+      // Save audio recording using audioStorage utility
+      const messageRecord = audioStorage.saveVoiceMessage({
+        sessionId,
+        senderId,
+        receiverId: receiverId || '',
+        audioData,
+        durationSec: durationSec || 0,
+        mimeType: mimeType || 'audio/webm'
+      });
+
+      // Broadcast voice message notification to room
+      io.to(`session:${sessionId}`).emit('voice:received', messageRecord);
+      
+      // Also send directly to target user room if specified
+      if (receiverId) {
+        io.to(`user:${receiverId}`).emit('voice:received', messageRecord);
+      }
+
+      console.log(`[Voice] Voice message saved & broadcast: ${messageRecord.messageId} in session ${sessionId}`);
+
+      if (typeof callback === 'function') {
+        callback({ success: true, message: messageRecord });
+      }
+    } catch (err) {
+      console.error('[Voice] Error handling voice:send event:', err.message);
+      if (typeof callback === 'function') {
+        callback({ success: false, error: err.message });
+      }
+    }
+  });
+
+  /**
+   * End Active Collaboration Session
+   */
+  socket.on('session:end', (data = {}, callback) => {
+    const { sessionId, userId } = data;
+    const session = activeSessions.get(sessionId);
+
+    if (session) {
+      activeSessions.delete(sessionId);
+      io.to(`session:${sessionId}`).emit('session:ended', {
+        sessionId,
+        endedBy: userId || socket.userId || 'User',
+        timestamp: new Date().toISOString()
+      });
+      console.log(`[Session] Collaboration session ENDED: ${sessionId}`);
+    }
+
+    if (typeof callback === 'function') {
+      callback({ success: true, sessionId });
+    }
+  });
+
+  /**
+   * Handle Socket Disconnect
+   */
+  socket.on('disconnect', () => {
+    if (socket.userId) {
+      connectedUsers.delete(socket.userId);
+      console.log(`[Socket] User disconnected: ${socket.username || socket.userId}`);
+      broadcastOnlineUsers(io);
+    }
+  });
+}
+
+/**
+ * Helper to broadcast online user list
+ */
+function broadcastOnlineUsers(io) {
+  const onlineList = Array.from(connectedUsers.values()).map(u => ({
+    userId: u.userId,
+    username: u.username
+  }));
+  io.emit('user:online_list', { onlineUsers: onlineList });
+}
+
+/**
+ * Helper to retrieve socket instance by userId
+ */
+function getSocketByUserId(io, userId) {
+  const user = connectedUsers.get(userId);
+  if (user && user.socketId) {
+    return io.sockets.sockets.get(user.socketId);
+  }
+  return null;
+}
+
+module.exports = {
+  registerFriendSessionHandlers,
+  connectedUsers,
+  activeSessions,
+  pendingRequests
+};
