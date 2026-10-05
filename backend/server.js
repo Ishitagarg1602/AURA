@@ -11,6 +11,7 @@ const authRoutes = require('./routes/authRoutes');
 const aiRoutes = require('./routes/aiRoutes');
 const friendRoutes = require('./routes/friendRoutes');
 const sessionRoutes = require('./routes/sessionRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 const { initSocketServer } = require('./sockets/socketServer');
 
 const app = express();
@@ -32,6 +33,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/aura', aiRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/sessions', sessionRoutes);
+app.use('/api/chat', chatRoutes);
 
 // Initialize Socket.io Real-Time Engine
 const io = initSocketServer(server);

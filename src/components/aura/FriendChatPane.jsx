@@ -18,6 +18,23 @@ export default function FriendChatPane({
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Fetch session chat history on mount/sessionId change
+  useEffect(() => {
+    if (!sessionId) return;
+    let isMounted = true;
+    fetch(`/api/chat/session/${encodeURIComponent(sessionId)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (isMounted && data.success && Array.isArray(data.messages)) {
+          setMessages(data.messages);
+        }
+      })
+      .catch((err) => console.warn('[FriendChat] Failed to fetch chat history:', err));
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionId]);
+
   // Listen for real-time text chat messages over socket
   useEffect(() => {
     if (!onChatReceived) return;

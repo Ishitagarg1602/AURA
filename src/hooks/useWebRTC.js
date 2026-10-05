@@ -313,9 +313,14 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
         throw new Error('Screen sharing is not supported in this browser.');
       }
 
-      // Capture display media stream
+      // Capture display media stream with optimized resolution/fps to prevent tunnel congestion & canvas drops
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { cursor: 'always' },
+        video: {
+          cursor: 'always',
+          width: { max: 1280, ideal: 1024 },
+          height: { max: 720, ideal: 576 },
+          frameRate: { max: 15, ideal: 10 }
+        },
         audio: false
       });
 
@@ -323,10 +328,16 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       setIsSharing(true);
 
       const pc = getOrCreatePeerConnection(targetUserId);
+      const existingSenders = pc.getSenders();
 
-      // Add display tracks to RTCPeerConnection
+      // Add display tracks to RTCPeerConnection (or replace existing video sender)
       stream.getTracks().forEach((track) => {
-        pc.addTrack(track, stream);
+        const existingVideoSender = existingSenders.find((s) => s.track && s.track.kind === 'video');
+        if (existingVideoSender) {
+          existingVideoSender.replaceTrack(track);
+        } else {
+          pc.addTrack(track, stream);
+        }
 
         track.onended = () => {
           stopScreenShare(targetUserId);
@@ -353,7 +364,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
         });
       }
 
-      console.log('[WebRTC] Started screen sharing and sent SDP offer');
+      console.log('[WebRTC] Started screen sharing with optimized 720p 15fps stream');
     } catch (err) {
       console.error('[WebRTC] Error starting screen share:', err);
       setError(err.message || 'Failed to access display for screen sharing.');
@@ -365,6 +376,19 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     if (localStream) {
       localStream.getTracks().forEach((track) => track.stop());
       setLocalStream(null);
+    }
+
+    if (peerConnectionRef.current) {
+      try {
+        const senders = peerConnectionRef.current.getSenders();
+        senders.forEach((s) => {
+          if (s.track && s.track.kind === 'video') {
+            peerConnectionRef.current.removeTrack(s);
+          }
+        });
+      } catch (e) {
+        console.warn('[WebRTC] Error removing video sender:', e);
+      }
     }
 
     setIsSharing(false);
