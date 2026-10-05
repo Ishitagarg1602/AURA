@@ -5,6 +5,7 @@ import VoiceMessagePlayer from './VoiceMessagePlayer';
 import ScreenShareViewer from './ScreenShareViewer';
 import ChatGPTVoiceOrb from './ChatGPTVoiceOrb';
 import CollaborativeScratchpad from './CollaborativeScratchpad';
+import FriendChatPane from './FriendChatPane';
 import { useAuth, DEMO_ACCOUNTS } from '../../hooks/useAuth';
 import { soundEffects } from '../../utils/soundEffects';
 
@@ -246,12 +247,13 @@ export default function TalkWithFriendPane({
           onEndSession={() => endSession(activeSession.sessionId)}
         />
 
-        {/* Navigation Sub-Tabs: Live Voice Call (ChatGPT Orb), Dry-Run Board, Voice Notes, Screen Share */}
+        {/* Navigation Sub-Tabs: Live Voice Call (ChatGPT Orb), Text Chat, Dry-Run Board, Voice Notes, Screen Share */}
         <div
           style={{
             display: 'flex',
             borderBottom: '1px solid var(--border-color)',
-            backgroundColor: 'var(--bg-tertiary)'
+            backgroundColor: 'var(--bg-tertiary)',
+            overflowX: 'auto'
           }}
         >
           {/* Sub-Tab 1: Live Voice Call (ChatGPT Orb) */}
@@ -259,13 +261,14 @@ export default function TalkWithFriendPane({
             onClick={() => setActiveTab('call')}
             style={{
               flex: 1,
+              minWidth: '68px',
               padding: '9px 0',
               background: 'transparent',
               border: 'none',
               borderBottom: activeTab === 'call' ? '2px solid var(--accent-color)' : '2px solid transparent',
               color: activeTab === 'call' ? 'var(--text-primary)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'call' ? 700 : 500,
-              fontSize: '0.76rem',
+              fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -290,18 +293,45 @@ export default function TalkWithFriendPane({
             )}
           </button>
 
-          {/* Sub-Tab 2: Dry-Run Scratchpad */}
+          {/* Sub-Tab 2: Live Text Chat */}
+          <button
+            onClick={() => setActiveTab('chat')}
+            style={{
+              flex: 1,
+              minWidth: '68px',
+              padding: '9px 0',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: activeTab === 'chat' ? '2px solid var(--accent-color)' : '2px solid transparent',
+              color: activeTab === 'chat' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              fontWeight: activeTab === 'chat' ? 700 : 500,
+              fontSize: '0.74rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px'
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span>Chat</span>
+          </button>
+
+          {/* Sub-Tab 3: Dry-Run Scratchpad */}
           <button
             onClick={() => setActiveTab('scratchpad')}
             style={{
               flex: 1,
+              minWidth: '78px',
               padding: '9px 0',
               background: 'transparent',
               border: 'none',
               borderBottom: activeTab === 'scratchpad' ? '2px solid var(--accent-color)' : '2px solid transparent',
               color: activeTab === 'scratchpad' ? 'var(--text-primary)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'scratchpad' ? 700 : 500,
-              fontSize: '0.76rem',
+              fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -313,21 +343,22 @@ export default function TalkWithFriendPane({
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
             </svg>
-            <span>Dry-Run Board</span>
+            <span>Dry-Run</span>
           </button>
 
-          {/* Sub-Tab 3: Voice Notes */}
+          {/* Sub-Tab 4: Voice Notes */}
           <button
             onClick={() => setActiveTab('voice')}
             style={{
               flex: 1,
+              minWidth: '75px',
               padding: '9px 0',
               background: 'transparent',
               border: 'none',
               borderBottom: activeTab === 'voice' ? '2px solid var(--accent-color)' : '2px solid transparent',
               color: activeTab === 'voice' ? 'var(--text-primary)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'voice' ? 700 : 500,
-              fontSize: '0.76rem',
+              fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -358,18 +389,19 @@ export default function TalkWithFriendPane({
             )}
           </button>
 
-          {/* Sub-Tab 4: Screen Share */}
+          {/* Sub-Tab 5: Screen Share */}
           <button
             onClick={() => setActiveTab('screen')}
             style={{
               flex: 1,
+              minWidth: '75px',
               padding: '9px 0',
               background: 'transparent',
               border: 'none',
               borderBottom: activeTab === 'screen' ? '2px solid var(--accent-color)' : '2px solid transparent',
               color: activeTab === 'screen' ? 'var(--text-primary)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'screen' ? 700 : 500,
-              fontSize: '0.76rem',
+              fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -382,7 +414,7 @@ export default function TalkWithFriendPane({
               <line x1="8" y1="21" x2="16" y2="21"/>
               <line x1="12" y1="17" x2="12" y2="21"/>
             </svg>
-            <span>Screen Share</span>
+            <span>Screen</span>
             {(isSharing || isReceiving) && (
               <span
                 style={{
@@ -413,7 +445,20 @@ export default function TalkWithFriendPane({
           </div>
         )}
 
-        {/* Tab 2 Content: Collaborative Dry-Run Scratchpad */}
+        {/* Tab 2 Content: Live Text Chat */}
+        {activeTab === 'chat' && (
+          <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
+            <FriendChatPane
+              sessionId={activeSession.sessionId}
+              currentUserId={currentUserId}
+              currentUserName={user?.fullName || 'Saanvi Gupta'}
+              friendName={activeFriendProfile.fullName}
+              socketHook={socketHook}
+            />
+          </div>
+        )}
+
+        {/* Tab 3 Content: Collaborative Dry-Run Scratchpad */}
         {activeTab === 'scratchpad' && (
           <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
             <CollaborativeScratchpad
@@ -425,7 +470,7 @@ export default function TalkWithFriendPane({
           </div>
         )}
 
-        {/* Tab 3 Content: Voice Messages & Recorder */}
+        {/* Tab 4 Content: Voice Messages & Recorder */}
         {activeTab === 'voice' && (
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <div
@@ -467,6 +512,7 @@ export default function TalkWithFriendPane({
             <VoiceMessageRecorder
               sessionId={activeSession.sessionId}
               senderId={currentUserId}
+              senderName={user?.fullName || 'Saanvi Gupta'}
               receiverId={activeFriendId}
               sendViaSocketFn={sendVoiceMessageNotification}
               onSentSuccess={() => fetchSessionVoiceMessages(activeSession.sessionId)}
