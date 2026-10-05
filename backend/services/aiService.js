@@ -179,8 +179,8 @@ User Question: ${userQuery}`;
   }
 
   async generateGroqResponse({ activeKey, problem, problemSlug, language, code, errorMessage, userQuery, history, systemInstruction }) {
-    // Models with high speed and high TPM rate limits on Groq
-    const groqModels = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b'];
+    // Standard fast chat models without hidden reasoning tokens
+    const groqModels = ['qwen/qwen3.8-27b', 'allam-2-7b', 'openai/gpt-oss-20b'];
     let lastError = null;
 
     let systemPromptWithContext = systemInstruction;
@@ -192,14 +192,14 @@ User Question: ${userQuery}`;
 
     const messages = [{ role: 'system', content: systemPromptWithContext }];
 
-    // Keep only last 8 turns of history and truncate long past AI messages to prevent TPM rate limits
-    const recentHistory = (history || []).slice(-8);
+    // Keep only last 6 turns of history and truncate long past AI messages to prevent TPM rate limits
+    const recentHistory = (history || []).slice(-6);
     recentHistory.forEach(msg => {
       if (msg && msg.text) {
         const isAi = msg.sender === 'ai' || msg.role === 'assistant' || msg.role === 'model';
         let textContent = msg.text;
-        if (isAi && textContent.length > 800) {
-          textContent = textContent.substring(0, 800) + '... [truncated for token limit]';
+        if (isAi && textContent.length > 500) {
+          textContent = textContent.substring(0, 500) + '... [truncated for token limit]';
         }
         messages.push({
           role: (msg.sender === 'user' || msg.role === 'user') ? 'user' : 'assistant',
@@ -215,7 +215,7 @@ User Question: ${userQuery}`;
     if (isFirstTurn || userQuery.toLowerCase().includes('code') || userQuery.toLowerCase().includes('error') || userQuery.toLowerCase().includes('fix') || userQuery.toLowerCase().includes('look')) {
       let contextAdditions = [];
       if (code && code.trim()) {
-        const prunedCode = code.length > 2500 ? code.substring(0, 2500) + '\n// ... [truncated]' : code;
+        const prunedCode = code.length > 2000 ? code.substring(0, 2000) + '\n// ... [truncated]' : code;
         contextAdditions.push(`[My Current ${language} Code]:\n\`\`\`${language.toLowerCase()}\n${prunedCode}\n\`\`\``);
       }
       if (errorMessage && errorMessage.trim()) {
@@ -240,7 +240,7 @@ User Question: ${userQuery}`;
             model: modelName,
             messages,
             temperature: 0.7,
-            max_tokens: 1500
+            max_tokens: 600
           })
         });
 
@@ -273,36 +273,25 @@ User Question: ${userQuery}`;
     const errorLower = (errorMessage || '').toLowerCase();
     const turnCount = (history || []).length;
 
-    let response = '';
-
-    if (!this.getApiKey()) {
-      response += `> 💡 **Notice:** To unlock full unlimited high-speed AI (Groq Llama 3 / Gemini), click **"🔑 Set API Key"** in the top bar above!\n\n`;
-    }
+    let response = `### 🤖 AURA Socratic Pair-Programmer (Turn ${Math.floor(turnCount / 2) + 1})\n\n`;
 
     if (errorLower.includes('arrayindexoutofboundsexception') || errorLower.includes('out of bounds')) {
-      response += `### 🔍 Socratic Diagnostic: Array Index Out of Bounds
-
-You encountered an index out of bounds error in **${language}**.
+      response += `You encountered an index out of bounds error in **${language}**.
 - Check your loop termination boundary: Are you using \`i <= length\` instead of \`i < length\`?
 - If dereferencing \`array[i + 1]\`, guard against reaching the last index.
 
 > 🛠️ **Next Step:** Trace your loop bound with a sample 2-element input!`;
     } else if (errorLower.includes('nullpointerexception') || errorLower.includes('npe') || errorLower.includes('cannot read property')) {
-      response += `### 🔍 Socratic Diagnostic: Null Pointer Reference
-
-A reference variable was accessed before initialization.
+      response += `A reference variable was accessed before initialization.
 - Check null guards before accessing \`.next\`, \`.left\`, or \`.right\`.
 - Ensure base cases return before accessing child pointers.`;
     } else if (queryLower.includes('complexity') || queryLower.includes('time') || queryLower.includes('optimize')) {
-      response += `### ⏱️ Performance & Space-Time Analysis
-For **${problem.title}**:
+      response += `For **${problem.title}**:
 - **Brute Force:** $O(N^2)$ via nested iterations.
 - **HashMap/HashSet Strategy:** $O(N)$ time with $O(N)$ space trade-off.
 - **Two Pointers:** $O(N \\log N)$ if sorted.`;
     } else {
-      response += `### 🤖 AURA Socratic Pair-Programmer (Turn ${Math.floor(turnCount / 2) + 1})
-
-I inspected your query for **${problem.title}** (\`${language}\`).
+      response += `I inspected your query for **${problem.title}** (\`${language}\`).
 
 **Key Guidance:**
 1. **Goal Check:** What invariant or property must remain true after each step?
