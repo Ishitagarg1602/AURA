@@ -25,7 +25,8 @@ export default function TalkWithFriendPane({
     endSession,
     sendVoiceMessageNotification,
     onVoiceReceived,
-    onSessionDeclined
+    onSessionDeclined,
+    onChatReceived
   } = socketHook || {};
 
   const {
@@ -59,6 +60,7 @@ export default function TalkWithFriendPane({
 
   // Active Session Sub-tab: 'call' | 'voice' | 'screen'
   const [activeTab, setActiveTab] = useState('call');
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
   // Voice Messages History State
   const [voiceMessages, setVoiceMessages] = useState([]);
@@ -159,6 +161,33 @@ export default function TalkWithFriendPane({
       if (typeof unsubscribe === 'function') unsubscribe();
     };
   }, [onSessionDeclined, friends]);
+
+  // 5. Listen for incoming text chat messages to play notification sound & increment badge
+  useEffect(() => {
+    if (!onChatReceived) return;
+    const unsubscribe = onChatReceived((newMsg) => {
+      console.log('[TalkWithFriend] Incoming real-time chat message:', newMsg);
+      if (newMsg && newMsg.senderId !== currentUserId) {
+        soundEffects.playChatNotification();
+        setActiveTab((currentTab) => {
+          if (currentTab !== 'chat') {
+            setUnreadChatCount((prev) => prev + 1);
+          }
+          return currentTab;
+        });
+      }
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [onChatReceived, currentUserId]);
+
+  // Reset unread chat count when viewing the chat tab
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      setUnreadChatCount(0);
+    }
+  }, [activeTab]);
 
   // Auto-scroll voice message feed
   useEffect(() => {
@@ -400,6 +429,21 @@ export default function TalkWithFriendPane({
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
             <span>Chat</span>
+            {unreadChatCount > 0 && (
+              <span
+                style={{
+                  fontSize: '0.62rem',
+                  padding: '1px 5px',
+                  backgroundColor: '#ef4444',
+                  color: '#fff',
+                  borderRadius: '10px',
+                  fontWeight: 700,
+                  boxShadow: '0 0 6px rgba(239, 68, 68, 0.6)'
+                }}
+              >
+                {unreadChatCount}
+              </span>
+            )}
           </button>
 
           {/* Sub-Tab 3: Dry-Run Scratchpad */}

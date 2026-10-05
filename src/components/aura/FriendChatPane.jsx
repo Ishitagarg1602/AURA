@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { soundEffects } from '../../utils/soundEffects';
 
 export default function FriendChatPane({
   sessionId,
@@ -56,6 +57,7 @@ export default function FriendChatPane({
 
     const textToSend = inputText.trim();
     setInputText('');
+    soundEffects.playChatSent();
 
     sendChatMessage(sessionId, textToSend, (res) => {
       if (!res || !res.success) {
