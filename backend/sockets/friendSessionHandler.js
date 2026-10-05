@@ -1,4 +1,5 @@
 const audioStorage = require('../utils/audioStorage');
+const userStore = require('../models/UserStore');
 
 // Active user presence map: userId -> { socketId, userId, username, connectedAt }
 const connectedUsers = new Map();
@@ -73,11 +74,13 @@ function registerFriendSessionHandlers(io, socket) {
 
     const targetUser = connectedUsers.get(targetId);
 
+    const requesterUser = userStore.findById(requesterId);
     const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const requestPayload = {
       requestId,
       requesterId,
-      requesterName: requesterName || socket.username || requesterId,
+      requesterName: requesterName || (requesterUser && requesterUser.fullName) || socket.username || requesterId,
+      requesterAvatar: (requesterUser && requesterUser.avatar) || `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(requesterName || requesterId)}&backgroundColor=b6e3f4,c0aede`,
       targetId,
       problemContext: problemContext || { title: 'Coding Problem', slug: 'two-sum' },
       timestamp: new Date().toISOString()
@@ -124,6 +127,8 @@ function registerFriendSessionHandlers(io, socket) {
       const sessionData = {
         sessionId,
         requestId,
+        requesterId,
+        receiverId: targetId,
         participants: [requesterId, targetId],
         startedAt: new Date().toISOString()
       };

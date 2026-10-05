@@ -1,56 +1,183 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap');
+
 :root,
 [data-theme="dark"] {
-  --bg-primary: #121214;
-  --bg-secondary: #1a1a1e;
-  --bg-tertiary: #242429;
-  --border-color: #313138;
-  --text-primary: #e6e6e8;
-  --text-secondary: #8e8e99;
+  --bg-primary: #0f1015;
+  --bg-secondary: #171821;
+  --bg-tertiary: #1f202c;
+  --bg-hover: #282a3a;
+  --border-color: #2c2d3c;
+  --border-focus: #6366f1;
+  --text-primary: #f1f2f6;
+  --text-secondary: #9496a8;
+  --text-muted: #64667a;
+  
   --accent-color: #6366f1;
+  --accent-hover: #4f46e5;
+  --accent-light: rgba(99, 102, 241, 0.15);
   --accent-text: #ffffff;
+  
+  --aura-gradient: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
+  --aura-glow: 0 0 25px rgba(99, 102, 241, 0.35);
+  
   --badge-success-bg: rgba(16, 185, 129, 0.15);
   --badge-success-text: #34d399;
   --badge-success-border: rgba(16, 185, 129, 0.3);
   --badge-error-bg: rgba(239, 68, 68, 0.15);
   --badge-error-text: #f87171;
   --badge-error-border: rgba(239, 68, 68, 0.3);
+  --badge-warning-bg: rgba(245, 158, 11, 0.15);
+  --badge-warning-text: #fbbf24;
+  --badge-warning-border: rgba(245, 158, 11, 0.3);
+
+  --glass-bg: rgba(23, 24, 33, 0.75);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --shadow-dropdown: 0 16px 36px rgba(0, 0, 0, 0.55);
+  --shadow-modal: 0 25px 60px rgba(0, 0, 0, 0.65);
 }
 
 [data-theme="light"] {
   --bg-primary: #f8fafc;
   --bg-secondary: #ffffff;
   --bg-tertiary: #f1f5f9;
+  --bg-hover: #e2e8f0;
   --border-color: #e2e8f0;
+  --border-focus: #4f46e5;
   --text-primary: #0f172a;
   --text-secondary: #64748b;
+  --text-muted: #94a3b8;
+  
   --accent-color: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-light: rgba(79, 70, 229, 0.12);
   --accent-text: #ffffff;
+  
+  --aura-gradient: linear-gradient(135deg, #4f46e5 0%, #9333ea 50%, #db2777 100%);
+  --aura-glow: 0 0 25px rgba(79, 70, 229, 0.25);
+  
   --badge-success-bg: rgba(16, 185, 129, 0.12);
   --badge-success-text: #059669;
   --badge-success-border: rgba(16, 185, 129, 0.3);
   --badge-error-bg: rgba(239, 68, 68, 0.12);
   --badge-error-text: #dc2626;
   --badge-error-border: rgba(239, 68, 68, 0.3);
+  --badge-warning-bg: rgba(245, 158, 11, 0.12);
+  --badge-warning-text: #d97706;
+  --badge-warning-border: rgba(245, 158, 11, 0.3);
+
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(0, 0, 0, 0.08);
+  --shadow-dropdown: 0 16px 36px rgba(0, 0, 0, 0.12);
+  --shadow-modal: 0 25px 60px rgba(0, 0, 0, 0.18);
 }
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: var(--text-primary);
   background-color: var(--bg-primary);
+  -webkit-font-smoothing: antialiased;
 }
 
 #root {
   height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Keyframes */
+@keyframes aura-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(99, 102, 241, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+  }
+}
+
+@keyframes pulse-recording {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+    transform: scale(1.05);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+    transform: scale(1);
+  }
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Utility classes */
+.aura-gradient-text {
+  background: var(--aura-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.aura-glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
 }

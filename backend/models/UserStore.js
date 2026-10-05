@@ -13,8 +13,8 @@ class UserStore {
         userId: 'usr_saanvi',
         email: 'saanvi@aura.dev',
         passwordHash: this._hashPassword('password123'),
-        fullName: 'Saanvi Sharma',
-        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Saanvi',
+        fullName: 'Saanvi Gupta',
+        avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=SaanviGupta&backgroundColor=b6e3f4,c0aede,d1d4f9',
         createdAt: new Date().toISOString()
       },
       {
@@ -22,7 +22,7 @@ class UserStore {
         email: 'ishita@aura.dev',
         passwordHash: this._hashPassword('password123'),
         fullName: 'Ishita Garg',
-        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Ishita',
+        avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=IshitaGarg&backgroundColor=ffd5dc,ffdfbf',
         createdAt: new Date().toISOString()
       },
       {
@@ -30,7 +30,7 @@ class UserStore {
         email: 'alex@aura.dev',
         passwordHash: this._hashPassword('password123'),
         fullName: 'Alex River',
-        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Alex',
+        avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexRiver&backgroundColor=d1d4f9,c0aede',
         createdAt: new Date().toISOString()
       }
     ];

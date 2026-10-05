@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const userStore = require('../models/UserStore');
 
 // Directory for storing uploaded voice recording files
 const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'voice');
@@ -89,11 +90,15 @@ function saveVoiceMessage({ sessionId, senderId, receiverId, audioData, duration
   // Write file to disk
   fs.writeFileSync(filePath, buffer);
 
-  const audioUrl = `/uploads/voice/${filename}`;
+  const audioUrl = `/api/voice/audio/${filename}`;
+  const senderUser = userStore.findById(senderId);
+  const senderName = senderUser ? senderUser.fullName : (senderId === 'usr_saanvi' ? 'Saanvi Gupta' : 'Friend');
+
   const record = {
     messageId,
     sessionId: sessionId || 'default_session',
     senderId,
+    senderName,
     receiverId,
     filename,
     audioUrl,

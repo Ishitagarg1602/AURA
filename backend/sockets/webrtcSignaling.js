@@ -1,12 +1,12 @@
 /**
- * Register WebRTC Peer-to-Peer Screen Sharing Signaling Handlers
+ * Register WebRTC Peer-to-Peer Screen Sharing & Live Audio Signaling Handlers
  * @param {import('socket.io').Server} io
  * @param {import('socket.io').Socket} socket
  */
 function registerWebRTCSignaling(io, socket) {
 
   /**
-   * Send WebRTC SDP Offer (Screen Sharer -> Remote Peer)
+   * Send WebRTC SDP Offer (Screen Sharer or Audio Caller -> Remote Peer)
    */
   socket.on('webrtc:offer', (data = {}, callback) => {
     const { sessionId, targetUserId, sdp } = data;
@@ -26,11 +26,11 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
+    let roomTarget = socket.to(`session:${sessionId}`);
     if (targetUserId) {
-      io.to(`user:${targetUserId}`).emit('webrtc:offer_received', payload);
-    } else {
-      socket.to(`session:${sessionId}`).emit('webrtc:offer_received', payload);
+      roomTarget = roomTarget.to(`user:${targetUserId}`);
     }
+    roomTarget.emit('webrtc:offer_received', payload);
 
     console.log(`[WebRTC] Offer relayed from ${senderId} in session ${sessionId}`);
 
@@ -40,7 +40,7 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
-   * Send WebRTC SDP Answer (Remote Peer -> Screen Sharer)
+   * Send WebRTC SDP Answer (Remote Peer -> Screen Sharer or Audio Caller)
    */
   socket.on('webrtc:answer', (data = {}, callback) => {
     const { sessionId, targetUserId, sdp } = data;
@@ -60,11 +60,11 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
+    let roomTarget = socket.to(`session:${sessionId}`);
     if (targetUserId) {
-      io.to(`user:${targetUserId}`).emit('webrtc:answer_received', payload);
-    } else {
-      socket.to(`session:${sessionId}`).emit('webrtc:answer_received', payload);
+      roomTarget = roomTarget.to(`user:${targetUserId}`);
     }
+    roomTarget.emit('webrtc:answer_received', payload);
 
     console.log(`[WebRTC] Answer relayed from ${senderId} in session ${sessionId}`);
 
@@ -94,11 +94,11 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
+    let roomTarget = socket.to(`session:${sessionId}`);
     if (targetUserId) {
-      io.to(`user:${targetUserId}`).emit('webrtc:ice_candidate_received', payload);
-    } else {
-      socket.to(`session:${sessionId}`).emit('webrtc:ice_candidate_received', payload);
+      roomTarget = roomTarget.to(`user:${targetUserId}`);
     }
+    roomTarget.emit('webrtc:ice_candidate_received', payload);
 
     if (typeof callback === 'function') {
       callback({ success: true });
@@ -106,10 +106,10 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
-   * Notify Screen Sharing Stopped
+   * Notify Screen Sharing or Live Call Stopped
    */
   socket.on('webrtc:stop_share', (data = {}, callback) => {
-    const { sessionId } = data;
+    const { sessionId, targetUserId } = data;
     const senderId = socket.userId || data.senderId;
 
     const payload = {
@@ -118,8 +118,12 @@ function registerWebRTCSignaling(io, socket) {
       timestamp: new Date().toISOString()
     };
 
-    io.to(`session:${sessionId}`).emit('webrtc:screen_share_stopped', payload);
-    console.log(`[WebRTC] Screen share stopped by ${senderId} in session ${sessionId}`);
+    let roomTarget = io.to(`session:${sessionId}`);
+    if (targetUserId) {
+      roomTarget = roomTarget.to(`user:${targetUserId}`);
+    }
+    roomTarget.emit('webrtc:screen_share_stopped', payload);
+    console.log(`[WebRTC] Media streaming stopped by ${senderId} in session ${sessionId}`);
 
     if (typeof callback === 'function') {
       callback({ success: true });

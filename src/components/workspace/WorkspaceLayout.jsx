@@ -3,6 +3,8 @@ import ProblemViewPane from './ProblemViewPane';
 import CodeEditorPane from './CodeEditorPane';
 import ExecutionConsole from './ExecutionConsole';
 import LanguageSelector from './LanguageSelector';
+import AuraMainPanel from '../aura/AuraMainPanel';
+import SessionRequestModal from '../aura/SessionRequestModal';
 
 export default function WorkspaceLayout({
   problem,
@@ -22,17 +24,35 @@ export default function WorkspaceLayout({
   onRun = () => {},
   onSubmit = () => {},
   onOpenHistory = () => {},
-  theme = 'dark'
+  theme = 'dark',
+  // AURA Integration Props (Person 1)
+  isAuraOpen = true,
+  onToggleAura = () => {},
+  socketHook,
+  webRtcHook,
+  incomingSessionRequest = null,
+  onAcceptSessionRequest = () => {},
+  onDeclineSessionRequest = () => {}
 }) {
   return (
-    <div style={{
-      display: 'flex',
-      flex: 1,
-      height: 'calc(100vh - 48px)',
-      overflow: 'hidden'
-    }}>
+    <div
+      style={{
+        display: 'flex',
+        flex: 1,
+        height: 'calc(100vh - 48px)',
+        overflow: 'hidden',
+        position: 'relative'
+      }}
+    >
       {/* Left Panel: Problem View */}
-      <div style={{ width: '40%', height: '100%' }}>
+      <div
+        style={{
+          width: isAuraOpen ? '30%' : '38%',
+          minWidth: '280px',
+          height: '100%',
+          transition: 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+        }}
+      >
         <ProblemViewPane
           problem={problem}
           problems={problems}
@@ -44,22 +64,29 @@ export default function WorkspaceLayout({
         />
       </div>
 
-      {/* Right Panel: Split between Editor and Console */}
-      <div style={{
-        width: '60%',
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column'
-      }}>
-        {/* Editor Toolbar */}
-        <div style={{
+      {/* Middle Panel: Code Editor & Execution Console */}
+      <div
+        style={{
+          flex: 1,
+          height: '100%',
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '8px 16px',
-          backgroundColor: 'var(--bg-secondary)',
-          borderBottom: '1px solid var(--border-color)'
-        }}>
+          flexDirection: 'column',
+          minWidth: 0,
+          borderLeft: '1px solid var(--border-color)'
+        }}
+      >
+        {/* Editor Toolbar */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            padding: '8px 16px',
+            backgroundColor: 'var(--bg-secondary)',
+            borderBottom: '1px solid var(--border-color)',
+            minHeight: '42px'
+          }}
+        >
           <LanguageSelector language={language} onLanguageChange={onLanguageChange} />
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
@@ -74,10 +101,10 @@ export default function WorkspaceLayout({
                 backgroundColor: 'var(--bg-tertiary)',
                 color: 'var(--text-primary)',
                 border: '1px solid var(--border-color)',
-                borderRadius: '4px',
+                borderRadius: '6px',
                 cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 500
+                fontSize: '0.82rem',
+                fontWeight: 600
               }}
             >
               <span>🕒</span>
@@ -87,15 +114,15 @@ export default function WorkspaceLayout({
               onClick={onRun}
               disabled={isRunning || isSubmitting}
               style={{
-                padding: '6px 12px',
+                padding: '6px 14px',
                 backgroundColor: 'var(--bg-tertiary)',
                 color: 'var(--text-primary)',
                 border: '1px solid var(--border-color)',
-                borderRadius: '4px',
-                cursor: (isRunning || isSubmitting) ? 'not-allowed' : 'pointer',
-                opacity: (isRunning || isSubmitting) ? 0.6 : 1,
-                fontSize: '0.85rem',
-                fontWeight: 500
+                borderRadius: '6px',
+                cursor: isRunning || isSubmitting ? 'not-allowed' : 'pointer',
+                opacity: isRunning || isSubmitting ? 0.6 : 1,
+                fontSize: '0.82rem',
+                fontWeight: 600
               }}
             >
               {isRunning ? 'Running...' : 'Run Code'}
@@ -104,15 +131,15 @@ export default function WorkspaceLayout({
               onClick={onSubmit}
               disabled={isRunning || isSubmitting}
               style={{
-                padding: '6px 12px',
+                padding: '6px 14px',
                 backgroundColor: 'var(--accent-color)',
                 color: '#fff',
                 border: 'none',
-                borderRadius: '4px',
-                cursor: (isRunning || isSubmitting) ? 'not-allowed' : 'pointer',
-                opacity: (isRunning || isSubmitting) ? 0.7 : 1,
-                fontSize: '0.85rem',
-                fontWeight: 500
+                borderRadius: '6px',
+                cursor: isRunning || isSubmitting ? 'not-allowed' : 'pointer',
+                opacity: isRunning || isSubmitting ? 0.7 : 1,
+                fontSize: '0.82rem',
+                fontWeight: 600
               }}
             >
               {isSubmitting ? 'Submitting...' : 'Submit Code'}
@@ -139,6 +166,28 @@ export default function WorkspaceLayout({
           />
         </div>
       </div>
+
+      {/* Right Panel: AURA Integrated Assistant Drawer */}
+      <AuraMainPanel
+        isOpen={isAuraOpen}
+        onToggleOpen={onToggleAura}
+        problemSlug={selectedSlug}
+        problemTitle={problem?.title || selectedSlug}
+        language={language}
+        code={code}
+        executionState={executionState}
+        socketHook={socketHook}
+        webRtcHook={webRtcHook}
+      />
+
+      {/* Incoming Session Request Toast Banner */}
+      {incomingSessionRequest && (
+        <SessionRequestModal
+          request={incomingSessionRequest}
+          onAccept={onAcceptSessionRequest}
+          onDecline={onDeclineSessionRequest}
+        />
+      )}
     </div>
   );
 }

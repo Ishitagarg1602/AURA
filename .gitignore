@@ -218,3 +218,8 @@ __marimo__/
 node_modules/
 backend/temp/
 
+# Voice recordings & runtime uploads
+backend/uploads/voice/*.webm
+backend/uploads/voice/*.wav
+backend/uploads/voice/*.ogg
+

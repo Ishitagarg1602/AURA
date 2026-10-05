@@ -29,6 +29,25 @@ class FriendStore {
   }
 
   getFriends(userId) {
+    // If user has no existing friendships, auto-link with Saanvi and Ishita for instant testing
+    const hasAny = this.friendships.some(f => f.userA === userId || f.userB === userId);
+    if (!hasAny && userId && userId !== 'usr_saanvi' && userId !== 'usr_ishita') {
+      this.friendships.push({
+        id: `fr_auto_${Date.now()}_1`,
+        userA: userId,
+        userB: 'usr_saanvi',
+        status: 'ACCEPTED',
+        createdAt: new Date().toISOString()
+      });
+      this.friendships.push({
+        id: `fr_auto_${Date.now()}_2`,
+        userA: userId,
+        userB: 'usr_ishita',
+        status: 'ACCEPTED',
+        createdAt: new Date().toISOString()
+      });
+    }
+
     const friends = [];
     for (const f of this.friendships) {
       if (f.status !== 'ACCEPTED') continue;

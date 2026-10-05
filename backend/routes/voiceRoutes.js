@@ -50,25 +50,61 @@ router.post('/voice/upload', (req, res) => {
 
 /**
  * GET /api/voice/audio/:filename
- * Stream / download voice recording audio file
+ * Stream / download voice recording audio file with full HTTP 206 Range seeking support
  */
 router.get('/voice/audio/:filename', (req, res) => {
   try {
     const { filename } = req.params;
-    const filePath = audioStorage.getAudioFilePath(filename);
+    // Sanitize filename to prevent directory traversal
+    const safeFilename = path.basename(filename);
+    const filePath = audioStorage.getAudioFilePath(safeFilename);
 
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'Voice file not found.' });
     }
 
-    let contentType = 'audio/webm';
-    if (filename.endsWith('.mp3')) contentType = 'audio/mpeg';
-    else if (filename.endsWith('.wav')) contentType = 'audio/wav';
-    else if (filename.endsWith('.ogg')) contentType = 'audio/ogg';
+    const stat = fs.statSync(filePath);
+    const fileSize = stat.size;
 
-    res.setHeader('Content-Type', contentType);
-    const stream = fs.createReadStream(filePath);
-    stream.pipe(res);
+    let contentType = 'audio/webm';
+    if (safeFilename.endsWith('.mp3')) contentType = 'audio/mpeg';
+    else if (safeFilename.endsWith('.wav')) contentType = 'audio/wav';
+    else if (safeFilename.endsWith('.ogg')) contentType = 'audio/ogg';
+    else if (safeFilename.endsWith('.m4a') || safeFilename.endsWith('.mp4')) contentType = 'audio/mp4';
+
+    const range = req.headers.range;
+
+    // HTTP 206 Range Request (Supported by Chrome, Safari, Edge for seeking and instant audio playback)
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10);
+      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+
+      if (start >= fileSize) {
+        res.status(416).send(`Requested range not satisfiable: ${start} >= ${fileSize}`);
+        return;
+      }
+
+      const chunksize = end - start + 1;
+      const file = fs.createReadStream(filePath, { start, end });
+      const head = {
+        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunksize,
+        'Content-Type': contentType,
+      };
+      res.writeHead(206, head);
+      file.pipe(res);
+    } else {
+      // Standard HTTP 200 stream
+      const head = {
+        'Content-Length': fileSize,
+        'Accept-Ranges': 'bytes',
+        'Content-Type': contentType,
+      };
+      res.writeHead(200, head);
+      fs.createReadStream(filePath).pipe(res);
+    }
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

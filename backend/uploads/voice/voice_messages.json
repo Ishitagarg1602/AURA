@@ -166,5 +166,89 @@
     "sizeBytes": 17,
     "durationSec": 4.8,
     "createdAt": "2026-10-05T13:21:52.151Z"
+  },
+  {
+    "messageId": "msg_1791209806322_9b63602d",
+    "sessionId": "full_sess_1",
+    "senderId": "user_1",
+    "receiverId": "user_2",
+    "filename": "msg_1791209806322_9b63602d.webm",
+    "audioUrl": "/uploads/voice/msg_1791209806322_9b63602d.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 28,
+    "durationSec": 6.5,
+    "createdAt": "2026-10-05T14:16:46.325Z"
+  },
+  {
+    "messageId": "msg_1791209806697_97f44702",
+    "sessionId": "full_sess_rest",
+    "senderId": "user_rest1",
+    "receiverId": "user_rest2",
+    "filename": "msg_1791209806697_97f44702.webm",
+    "audioUrl": "/uploads/voice/msg_1791209806697_97f44702.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 15,
+    "durationSec": 3.2,
+    "createdAt": "2026-10-05T14:16:46.699Z"
+  },
+  {
+    "messageId": "msg_1791209806928_013d2c35",
+    "sessionId": "sess_1791209806924_est04",
+    "senderId": "alice",
+    "receiverId": "bob",
+    "filename": "msg_1791209806928_013d2c35.webm",
+    "audioUrl": "/uploads/voice/msg_1791209806928_013d2c35.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 17,
+    "durationSec": 4.8,
+    "createdAt": "2026-10-05T14:16:46.930Z"
+  },
+  {
+    "messageId": "msg_1791211586925_3d7a92aa",
+    "sessionId": "sess_1791211572918_ylttw",
+    "senderId": "usr_saanvi",
+    "receiverId": "",
+    "filename": "msg_1791211586925_3d7a92aa.webm",
+    "audioUrl": "/uploads/voice/msg_1791211586925_3d7a92aa.webm",
+    "mimeType": "audio/webm;codecs=opus",
+    "sizeBytes": 52739,
+    "durationSec": 3,
+    "createdAt": "2026-10-05T14:46:26.926Z"
+  },
+  {
+    "messageId": "msg_1791211624973_1d718635",
+    "sessionId": "sess_1791211572918_ylttw",
+    "senderId": "usr_ishita",
+    "receiverId": "",
+    "filename": "msg_1791211624973_1d718635.webm",
+    "audioUrl": "/uploads/voice/msg_1791211624973_1d718635.webm",
+    "mimeType": "audio/webm;codecs=opus",
+    "sizeBytes": 205969,
+    "durationSec": 34,
+    "createdAt": "2026-10-05T14:47:04.975Z"
+  },
+  {
+    "messageId": "msg_1791211823985_840d1e4a",
+    "sessionId": "sess_1791211816355_5e8k9",
+    "senderId": "usr_saanvi",
+    "receiverId": "",
+    "filename": "msg_1791211823985_840d1e4a.webm",
+    "audioUrl": "/uploads/voice/msg_1791211823985_840d1e4a.webm",
+    "mimeType": "audio/webm;codecs=opus",
+    "sizeBytes": 37155,
+    "durationSec": 2,
+    "createdAt": "2026-10-05T14:50:23.986Z"
+  },
+  {
+    "messageId": "msg_1791212272572_9c0ad3dd",
+    "sessionId": "sess_1791212248056_izczv",
+    "senderId": "usr_alex",
+    "receiverId": "",
+    "filename": "msg_1791212272572_9c0ad3dd.webm",
+    "audioUrl": "/uploads/voice/msg_1791212272572_9c0ad3dd.webm",
+    "mimeType": "audio/webm;codecs=opus",
+    "sizeBytes": 127745,
+    "durationSec": 8,
+    "createdAt": "2026-10-05T14:57:52.577Z"
   }
 ]
