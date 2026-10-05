@@ -6,6 +6,10 @@ const path = require('path');
 const problemRoutes = require('./routes/problemRoutes');
 const executionRoutes = require('./routes/executionRoutes');
 const voiceRoutes = require('./routes/voiceRoutes');
+const authRoutes = require('./routes/authRoutes');
+const aiRoutes = require('./routes/aiRoutes');
+const friendRoutes = require('./routes/friendRoutes');
+const sessionRoutes = require('./routes/sessionRoutes');
 const { initSocketServer } = require('./sockets/socketServer');
 
 const app = express();
@@ -23,6 +27,10 @@ app.use('/uploads/voice', express.static(path.join(__dirname, 'uploads', 'voice'
 app.use('/api', problemRoutes);
 app.use('/api', executionRoutes);
 app.use('/api', voiceRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/aura', aiRoutes);
+app.use('/api/friends', friendRoutes);
+app.use('/api/sessions', sessionRoutes);
 
 // Initialize Socket.io Real-Time Engine
 const io = initSocketServer(server);
