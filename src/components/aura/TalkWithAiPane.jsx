@@ -560,7 +560,7 @@ export default function TalkWithAiPane({
       {/* Suggested Quick Prompts */}
       <div
         style={{
-          padding: '6px 12px',
+          padding: '8px 12px',
           display: 'flex',
           gap: '6px',
           overflowX: 'auto',
@@ -572,14 +572,26 @@ export default function TalkWithAiPane({
           onClick={() => handleSend('Can you explain the optimal time complexity approach for this problem?')}
           disabled={isLoading}
           style={{
-            padding: '4px 10px',
+            padding: '5px 12px',
             backgroundColor: 'var(--bg-tertiary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '20px',
             color: 'var(--text-secondary)',
             fontSize: '0.72rem',
+            fontWeight: 500,
             whiteSpace: 'nowrap',
-            cursor: 'pointer'
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.borderColor = 'var(--accent-color)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.color = 'var(--text-secondary)';
           }}
         >
           💡 Time Complexity
@@ -588,14 +600,26 @@ export default function TalkWithAiPane({
           onClick={() => handleSend('Can you give me a Socratic hint without revealing the entire code?')}
           disabled={isLoading}
           style={{
-            padding: '4px 10px',
+            padding: '5px 12px',
             backgroundColor: 'var(--bg-tertiary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '20px',
             color: 'var(--text-secondary)',
             fontSize: '0.72rem',
+            fontWeight: 500,
             whiteSpace: 'nowrap',
-            cursor: 'pointer'
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px'
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.borderColor = 'var(--accent-color)';
+            e.currentTarget.style.color = 'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.color = 'var(--text-secondary)';
           }}
         >
           🔍 Socratic Hint
@@ -605,10 +629,10 @@ export default function TalkWithAiPane({
             onClick={() => handleSend('Why am I receiving this error and where should I check?')}
             disabled={isLoading}
             style={{
-              padding: '4px 10px',
+              padding: '5px 12px',
               backgroundColor: 'var(--badge-error-bg)',
               border: '1px solid var(--badge-error-border)',
-              borderRadius: '16px',
+              borderRadius: '20px',
               color: 'var(--badge-error-text)',
               fontSize: '0.72rem',
               whiteSpace: 'nowrap',
@@ -624,31 +648,41 @@ export default function TalkWithAiPane({
       {/* Input Area */}
       <div
         style={{
-          padding: '12px 14px',
+          padding: '10px 12px',
           backgroundColor: 'var(--bg-tertiary)',
           borderTop: '1px solid var(--border-color)',
           display: 'flex',
-          gap: '10px',
-          alignItems: 'flex-end'
+          gap: '8px',
+          alignItems: 'center'
         }}
       >
         <textarea
-          rows={2}
+          rows={1}
           value={inputQuery}
           onChange={(e) => setInputQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ask AURA AI a question about your code (Enter to send)..."
+          placeholder="Ask AURA AI a question about your code..."
           style={{
             flex: 1,
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '8px',
-            padding: '8px 12px',
-            fontSize: '0.85rem',
+            borderRadius: '10px',
+            padding: '9px 12px',
+            fontSize: '0.84rem',
             color: 'var(--text-primary)',
             outline: 'none',
             resize: 'none',
-            fontFamily: 'inherit'
+            fontFamily: 'inherit',
+            lineHeight: 1.4,
+            maxHeight: '80px'
+          }}
+          onFocus={(e) => {
+            e.currentTarget.style.borderColor = 'var(--accent-color)';
+            e.currentTarget.style.boxShadow = '0 0 0 2px rgba(99, 102, 241, 0.15)';
+          }}
+          onBlur={(e) => {
+            e.currentTarget.style.borderColor = 'var(--border-color)';
+            e.currentTarget.style.boxShadow = 'none';
           }}
         />
 
@@ -656,23 +690,29 @@ export default function TalkWithAiPane({
           onClick={() => handleSend()}
           disabled={isLoading || !inputQuery.trim()}
           style={{
-            padding: '10px 16px',
+            padding: '0 16px',
+            height: '38px',
             backgroundColor: 'var(--accent-color)',
             color: '#fff',
             border: 'none',
-            borderRadius: '8px',
-            fontSize: '0.85rem',
-            fontWeight: 600,
+            borderRadius: '10px',
+            fontSize: '0.82rem',
+            fontWeight: 700,
             cursor: isLoading || !inputQuery.trim() ? 'not-allowed' : 'pointer',
-            opacity: isLoading || !inputQuery.trim() ? 0.6 : 1,
-            height: '42px',
+            opacity: isLoading || !inputQuery.trim() ? 0.5 : 1,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            gap: '6px',
+            boxShadow: '0 2px 10px rgba(99, 102, 241, 0.35)',
             transition: 'all 0.15s ease'
           }}
         >
-          Send
+          <span>Send</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"/>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
         </button>
       </div>
     </div>

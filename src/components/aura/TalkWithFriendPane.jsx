@@ -910,33 +910,42 @@ export default function TalkWithFriendPane({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '10px 12px',
+                    padding: '12px 14px',
                     backgroundColor: 'var(--bg-tertiary)',
                     border: '1px solid var(--border-color)',
-                    borderRadius: '10px',
-                    transition: 'all 0.15s ease'
+                    borderRadius: '12px',
+                    transition: 'all 0.15s ease',
+                    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.15)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.4)';
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--border-color)';
+                    e.currentTarget.style.transform = 'translateY(0)';
                   }}
                 >
                   {/* Friend Info */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                     <div style={{ position: 'relative' }}>
                       <img
                         src={friendAvatar}
                         alt={friend.fullName}
-                        style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
+                        style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', border: '1.5px solid var(--border-color)' }}
                       />
                       <span
                         title={online ? 'Online' : 'Offline'}
                         style={{
                           position: 'absolute',
-                          bottom: '-1px',
-                          right: '-1px',
-                          width: '10px',
-                          height: '10px',
+                          bottom: '0px',
+                          right: '0px',
+                          width: '11px',
+                          height: '11px',
                           borderRadius: '50%',
                           backgroundColor: online ? '#10b981' : '#6b7280',
                           border: '2px solid var(--bg-tertiary)',
-                          boxShadow: online ? '0 0 6px #10b981' : 'none'
+                          boxShadow: online ? '0 0 8px #10b981' : 'none'
                         }}
                       />
                     </div>
@@ -944,7 +953,7 @@ export default function TalkWithFriendPane({
                     <div style={{ minWidth: 0 }}>
                       <div
                         style={{
-                          fontSize: '0.85rem',
+                          fontSize: '0.86rem',
                           fontWeight: 700,
                           color: 'var(--text-primary)',
                           overflow: 'hidden',
@@ -957,14 +966,15 @@ export default function TalkWithFriendPane({
                       <div
                         style={{
                           fontSize: '0.72rem',
-                          color: online ? 'var(--badge-success-text)' : 'var(--text-muted)',
+                          color: online ? '#34d399' : 'var(--text-muted)',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '4px'
+                          gap: '4px',
+                          fontWeight: 500
                         }}
                       >
                         <span>●</span>
-                        <span>{online ? 'Online' : 'Offline'}</span>
+                        <span>{online ? 'Online & Ready' : 'Offline'}</span>
                       </div>
                     </div>
                   </div>
@@ -974,19 +984,21 @@ export default function TalkWithFriendPane({
                     onClick={() => handleStartSession(friend)}
                     disabled={isPending}
                     style={{
-                      padding: '6px 12px',
+                      padding: '7px 14px',
                       backgroundColor: online ? 'var(--accent-color)' : 'var(--bg-secondary)',
                       color: online ? '#fff' : 'var(--text-secondary)',
                       border: online ? 'none' : '1px solid var(--border-color)',
-                      borderRadius: '6px',
+                      borderRadius: '8px',
                       fontSize: '0.78rem',
-                      fontWeight: 600,
+                      fontWeight: 700,
                       cursor: isPending ? 'not-allowed' : 'pointer',
                       opacity: isPending ? 0.6 : 1,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '5px',
-                      whiteSpace: 'nowrap'
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                      boxShadow: online ? '0 2px 10px rgba(99, 102, 241, 0.35)' : 'none',
+                      transition: 'all 0.15s ease'
                     }}
                   >
                     <span>{isPending ? 'Requesting...' : 'Start Session'}</span>
