@@ -38,10 +38,29 @@ app.use('/api/chat', chatRoutes);
 // Initialize Socket.io Real-Time Engine
 const io = initSocketServer(server);
 
-// Health check and root route
-app.get('/', (req, res) => {
-  res.send('🚀 AURA Backend Compiler & Sandbox Execution Server (with Socket.io Real-Time Engine) is running!');
-});
+// Serve compiled React production frontend build (dist folder) for seamless Localhost & Tunnel deployment
+const fs = require('fs');
+const distPath = path.join(__dirname, '..', 'dist');
+
+if (fs.existsSync(distPath)) {
+  console.log('📦 Serving production frontend build from:', distPath);
+  app.use(express.static(distPath));
+  
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/socket.io') || req.path.startsWith('/uploads')) {
+      return next();
+    }
+    const indexPath = path.join(distPath, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      return res.sendFile(indexPath);
+    }
+    next();
+  });
+} else {
+  app.get('/', (req, res) => {
+    res.send('🚀 AURA Backend Compiler & Sandbox Execution Server is running! Run "npm run build" to serve the frontend.');
+  });
+}
 
 app.get('/api/health', (req, res) => {
   res.json({
