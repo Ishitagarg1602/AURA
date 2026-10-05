@@ -232,12 +232,38 @@ export default function TalkWithAiPane({
   const [includeError, setIncludeError] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
+  // API Key Modal & Status States
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [showKeyModal, setShowKeyModal] = useState(false);
+  const [isSavingKey, setIsSavingKey] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [keyPreview, setKeyPreview] = useState('');
+  const [keySaveMessage, setKeySaveMessage] = useState(null);
+
   const messagesEndRef = useRef(null);
 
   // Auto-scroll on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
+
+  // Check API key status on mount
+  const checkKeyStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/aura/ai-key-status');
+      const data = await res.json();
+      if (data.success) {
+        setHasApiKey(data.hasApiKey);
+        setKeyPreview(data.keyPreview || '');
+      }
+    } catch (err) {
+      console.warn('[AI Pane] Error checking key status:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkKeyStatus();
+  }, [checkKeyStatus]);
 
   // Save API Key handler
   const handleSaveApiKey = async (e) => {
@@ -255,11 +281,11 @@ export default function TalkWithAiPane({
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to save Gemini API key');
+        throw new Error(data.error || 'Failed to save API key');
       }
 
       setHasApiKey(true);
-      setKeySaveMessage({ type: 'success', text: '✅ Gemini API Key activated successfully!' });
+      setKeySaveMessage({ type: 'success', text: '✅ API Key activated successfully!' });
       setApiKeyInput('');
       await checkKeyStatus();
       setTimeout(() => {
@@ -462,23 +488,26 @@ export default function TalkWithAiPane({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {/* Active AI Status Badge */}
-          <div
+          {/* Active AI Status / Set Key Badge */}
+          <button
+            onClick={() => setShowKeyModal(true)}
+            title="Click to view or update Groq / Gemini API Key"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
               padding: '3px 10px',
               borderRadius: '12px',
-              backgroundColor: 'rgba(34, 197, 94, 0.12)',
-              border: '1px solid rgba(34, 197, 94, 0.3)',
-              color: '#4ade80',
+              backgroundColor: hasApiKey ? 'rgba(34, 197, 94, 0.12)' : 'rgba(234, 179, 8, 0.12)',
+              border: hasApiKey ? '1px solid rgba(34, 197, 94, 0.3)' : '1px solid rgba(234, 179, 8, 0.3)',
+              color: hasApiKey ? '#4ade80' : '#facc15',
               fontSize: '0.72rem',
-              fontWeight: 600
+              fontWeight: 600,
+              cursor: 'pointer'
             }}
           >
-            <span>🟢 Socratic AI Active</span>
-          </div>
+            <span>{hasApiKey ? `🟢 Socratic AI Active (${keyPreview || 'Groq'})` : '🔑 Set API Key'}</span>
+          </button>
 
           <button
             onClick={() =>
@@ -709,6 +738,117 @@ export default function TalkWithAiPane({
           Send
         </button>
       </div>
+
+      {/* API Key Configuration Modal */}
+      {showKeyModal && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '360px',
+              backgroundColor: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '12px',
+              padding: '18px',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h4 style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                🔑 Configure AI API Key
+              </h4>
+              <button
+                onClick={() => setShowKeyModal(false)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1rem' }}
+              >
+                ✕
+              </button>
+            </div>
+            <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              Enter your <strong>Groq API Key</strong> (starts with <code>gsk_</code>) or <strong>Gemini API Key</strong> for unlimited high-speed pair-programming.
+            </p>
+            <form onSubmit={handleSaveApiKey} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="Paste API Key (e.g. gsk_...)"
+                style={{
+                  padding: '8px 12px',
+                  backgroundColor: 'var(--bg-tertiary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '6px',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.82rem',
+                  outline: 'none'
+                }}
+              />
+              {keySaveMessage && (
+                <div
+                  style={{
+                    fontSize: '0.75rem',
+                    color: keySaveMessage.type === 'success' ? '#4ade80' : '#ef4444'
+                  }}
+                >
+                  {keySaveMessage.text}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowKeyModal(false)}
+                  style={{
+                    padding: '6px 12px',
+                    backgroundColor: 'var(--bg-tertiary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '6px',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.78rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingKey || !apiKeyInput.trim()}
+                  style={{
+                    padding: '6px 14px',
+                    backgroundColor: 'var(--accent-color)',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: isSavingKey || !apiKeyInput.trim() ? 'not-allowed' : 'pointer',
+                    opacity: isSavingKey || !apiKeyInput.trim() ? 0.6 : 1
+                  }}
+                >
+                  {isSavingKey ? 'Saving...' : 'Save & Activate'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

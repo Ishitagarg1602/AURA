@@ -224,6 +224,22 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     return () => socketRef.current?.off('chat:received', handler);
   }, []);
 
+  const sendScreenFrame = useCallback((sessionId, frameData) => {
+    if (!socketRef.current || !sessionId || !frameData) return;
+    socketRef.current.emit('screenshare:frame', {
+      sessionId,
+      senderId: userId,
+      senderName: username,
+      frameData
+    });
+  }, [userId, username]);
+
+  const onScreenFrameReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('screenshare:frame_received', handler);
+    return () => socketRef.current?.off('screenshare:frame_received', handler);
+  }, []);
+
   return {
     socket: socketRef.current,
     isConnected,
@@ -239,6 +255,7 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     sendScratchpadDraw,
     sendJointAiHint,
     sendChatMessage,
+    sendScreenFrame,
     onIncomingRequest,
     onSessionStarted,
     onSessionDeclined,
@@ -248,7 +265,8 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     onCursorSyncReceived,
     onScratchpadReceived,
     onJointAiHintReceived,
-    onChatReceived
+    onChatReceived,
+    onScreenFrameReceived
   };
 }
 

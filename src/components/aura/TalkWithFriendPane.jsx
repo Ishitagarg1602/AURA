@@ -33,6 +33,7 @@ export default function TalkWithFriendPane({
     isReceiving = false,
     localStream = null,
     remoteStream = null,
+    remoteFrameData = null,
     isCallActive = false,
     isCalling = false,
     isMuted = false,
@@ -602,7 +603,7 @@ export default function TalkWithFriendPane({
           </div>
         )}
 
-        {/* Tab 4 Content: Screen Share Viewer */}
+        {/* Tab 5 Content: Screen Share Viewer */}
         {activeTab === 'screen' && (
           <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
             <ScreenShareViewer
@@ -610,6 +611,7 @@ export default function TalkWithFriendPane({
               isReceiving={isReceiving}
               localStream={localStream}
               remoteStream={remoteStream}
+              remoteFrameData={remoteFrameData}
               error={rtcError}
               onStartShare={() => startScreenShare(activeFriendId)}
               onStopShare={() => stopScreenShare(activeFriendId)}

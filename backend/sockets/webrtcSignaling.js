@@ -213,6 +213,22 @@ function registerWebRTCSignaling(io, socket) {
       callback({ success: true });
     }
   });
+
+  /**
+   * 8. Relay Screen Share Canvas Frame (Fail-Safe Broadcast Engine)
+   */
+  socket.on('screenshare:frame', (data = {}) => {
+    const { sessionId, senderId, senderName, frameData } = data;
+    if (sessionId && frameData) {
+      socket.to(`session:${sessionId}`).emit('screenshare:frame_received', {
+        sessionId,
+        senderId: senderId || socket.userId,
+        senderName: senderName || socket.username || 'Friend',
+        frameData,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
 }
 
 module.exports = {

@@ -176,23 +176,37 @@ User Question: ${userQuery}`;
   }
 
   async generateGroqResponse({ activeKey, problem, problemSlug, language, code, errorMessage, userQuery, history, systemInstruction }) {
-    const groqModels = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+    // Models with high speed and high TPM rate limits on Groq
+    const groqModels = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b'];
     let lastError = null;
 
     const messages = [{ role: 'system', content: systemInstruction }];
 
-    (history || []).forEach(msg => {
+    // Keep only last 6 turns of history and truncate long past AI messages to prevent TPM rate limits
+    const recentHistory = (history || []).slice(-6);
+    recentHistory.forEach(msg => {
       if (msg && msg.text) {
+        const isAi = msg.sender === 'ai' || msg.role === 'assistant' || msg.role === 'model';
+        let textContent = msg.text;
+        if (isAi && textContent.length > 500) {
+          textContent = textContent.substring(0, 500) + '... [truncated for brevity]';
+        }
         messages.push({
           role: (msg.sender === 'user' || msg.role === 'user') ? 'user' : 'assistant',
-          content: msg.text
+          content: textContent
         });
       }
     });
 
+    // Truncate code if too long
+    let prunedCode = code || '';
+    if (prunedCode.length > 2000) {
+      prunedCode = prunedCode.substring(0, 2000) + '\n// ... [code truncated]';
+    }
+
     let contextPrompt = `Problem: "${problem.title}" (${problemSlug})
 Programming Language: ${language}
-${code ? `Current User Code:\n\`\`\`${language.toLowerCase()}\n${code}\n\`\`\`\n` : ''}
+${prunedCode ? `Current User Code:\n\`\`\`${language.toLowerCase()}\n${prunedCode}\n\`\`\`\n` : ''}
 ${errorMessage ? `Observed Compiler/Runtime Error:\n\`\`\`\n${errorMessage}\n\`\`\`\n` : ''}
 User Question: ${userQuery}`;
 
@@ -210,7 +224,7 @@ User Question: ${userQuery}`;
             model: modelName,
             messages,
             temperature: 0.7,
-            max_tokens: 1500
+            max_tokens: 1000
           })
         });
 
@@ -226,7 +240,8 @@ User Question: ${userQuery}`;
             timestamp: new Date().toISOString()
           };
         } else if (data.error) {
-          throw new Error(data.error.message || 'Groq API error');
+          console.warn(`[AI Service] Groq model ${modelName} returned error:`, data.error.message);
+          lastError = new Error(data.error.message || 'Groq API error');
         }
       } catch (err) {
         console.warn(`[AI Service] Groq model ${modelName} failed:`, err.message);

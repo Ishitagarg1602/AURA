@@ -5,6 +5,7 @@ export default function ScreenShareViewer({
   isReceiving,
   localStream,
   remoteStream,
+  remoteFrameData,
   error,
   onStartShare,
   onStopShare,
@@ -55,6 +56,8 @@ export default function ScreenShareViewer({
       document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
     }
   };
+
+  const hasActiveRemoteWebRTC = remoteStream && remoteStream.getVideoTracks && remoteStream.getVideoTracks().some(t => t.readyState === 'live');
 
   return (
     <div
@@ -189,17 +192,41 @@ export default function ScreenShareViewer({
       >
         {/* Remote Screen Stream */}
         {isReceiving ? (
-          <video
-            ref={setRemoteVideoRef}
-            autoPlay
-            playsInline
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'contain',
-              display: 'block'
-            }}
-          />
+          hasActiveRemoteWebRTC ? (
+            <video
+              ref={setRemoteVideoRef}
+              autoPlay
+              playsInline
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                display: 'block'
+              }}
+            />
+          ) : remoteFrameData ? (
+            <img
+              src={remoteFrameData}
+              alt={`${targetFriendName}'s Live Screen`}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                display: 'block'
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                padding: '24px',
+                textAlign: 'center',
+                color: 'var(--text-secondary)',
+                fontSize: '0.85rem'
+              }}
+            >
+              Connecting to {targetFriendName}'s live screen stream...
+            </div>
+          )
         ) : isSharing ? (
           <div
             style={{

@@ -26,6 +26,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   const [isReceiving, setIsReceiving] = useState(false);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
+  const [remoteFrameData, setRemoteFrameData] = useState(null); // Canvas image frame fallback
 
   // Live Real-Time Voice Call States
   const [isCallActive, setIsCallActive] = useState(false);
@@ -41,6 +42,46 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   const candidateQueueRef = useRef([]);
   const localAudioStreamRef = useRef(null);
   const remoteAudioElemRef = useRef(null);
+
+  // High-Speed Fail-Safe Socket Canvas Frame Broadcast (Engine 2 for Tunnel Stability)
+  useEffect(() => {
+    if (!isSharing || !localStream || !socket || !sessionId) return;
+
+    let isMounted = true;
+    const videoElem = document.createElement('video');
+    videoElem.muted = true;
+    videoElem.autoplay = true;
+    videoElem.playsInline = true;
+    videoElem.srcObject = localStream;
+    videoElem.play().catch(() => {});
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const intervalId = setInterval(() => {
+      if (!isMounted) return;
+      if (videoElem.videoWidth && videoElem.videoHeight) {
+        canvas.width = Math.min(1024, videoElem.videoWidth);
+        canvas.height = Math.round(canvas.width * (videoElem.videoHeight / videoElem.videoWidth));
+        ctx.drawImage(videoElem, 0, 0, canvas.width, canvas.height);
+        const frameData = canvas.toDataURL('image/jpeg', 0.55);
+
+        socket.emit('screenshare:frame', {
+          sessionId,
+          senderId: userId,
+          senderName: userName || 'Friend',
+          frameData
+        });
+      }
+    }, 300);
+
+    return () => {
+      isMounted = false;
+      clearInterval(intervalId);
+      videoElem.pause();
+      videoElem.srcObject = null;
+    };
+  }, [isSharing, localStream, socket, sessionId, userId, userName]);
 
   // Initialize hidden autoPlay remote audio element for real-time voice calls
   useEffect(() => {
@@ -223,6 +264,9 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     if (!incomingCall) return;
 
     try {
+      if (remoteAudioElemRef.current) {
+        remoteAudioElemRef.current.play().catch((e) => console.warn('[WebRTC Audio] Initial play unlock:', e));
+      }
       setError(null);
       const targetUserId = incomingCall.callerId;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
@@ -313,16 +357,19 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
         throw new Error('Screen sharing is not supported in this browser.');
       }
 
-      // Capture display media stream with optimized resolution/fps to prevent tunnel congestion & canvas drops
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          cursor: 'always',
-          width: { max: 1280, ideal: 1024 },
-          height: { max: 720, ideal: 576 },
-          frameRate: { max: 15, ideal: 10 }
-        },
-        audio: false
-      });
+      // Capture display media stream with fail-safe fallback across all displays and browsers
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always' },
+          audio: false
+        });
+      } catch (e1) {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: false
+        });
+      }
 
       setLocalStream(stream);
       setIsSharing(true);
@@ -520,11 +567,20 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       if (data.mode === 'screen') {
         setIsReceiving(false);
         setRemoteStream(null);
+        setRemoteFrameData(null);
       } else {
         setIsCallActive(false);
         setIsCalling(false);
         setRemoteAudioStream(null);
         soundEffects.stopRingtone();
+      }
+    };
+
+    // Handle Fail-Safe Canvas Image Frame Broadcast from Remote Peer
+    const handleScreenFrameReceived = (data) => {
+      if (data.senderId !== userId && data.frameData) {
+        setIsReceiving(true);
+        setRemoteFrameData(data.frameData);
       }
     };
 
@@ -535,6 +591,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     socket.on('webrtc:answer_received', handleAnswerReceived);
     socket.on('webrtc:ice_candidate_received', handleIceCandidateReceived);
     socket.on('webrtc:screen_share_stopped', handleScreenShareStopped);
+    socket.on('screenshare:frame_received', handleScreenFrameReceived);
 
     return () => {
       socket.off('webrtc:call_incoming', handleCallIncoming);
@@ -544,6 +601,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       socket.off('webrtc:answer_received', handleAnswerReceived);
       socket.off('webrtc:ice_candidate_received', handleIceCandidateReceived);
       socket.off('webrtc:screen_share_stopped', handleScreenShareStopped);
+      socket.off('screenshare:frame_received', handleScreenFrameReceived);
     };
   }, [socket, sessionId, userId, getOrCreatePeerConnection, drainCandidateQueue]);
 
@@ -552,6 +610,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     isReceiving,
     localStream,
     remoteStream,
+    remoteFrameData,
     isCallActive,
     isCalling,
     isMuted,
