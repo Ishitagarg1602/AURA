@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 
 // Lightweight Markdown Renderer with Code Blocks and 1-Click Copy
 function MarkdownContent({ content }) {
