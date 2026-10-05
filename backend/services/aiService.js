@@ -52,7 +52,7 @@ class AIService {
   }
 
   /**
-   * Generates Socratic pedagogical feedback with multi-turn conversation support.
+   * Generates Socratic pedagogical feedback with multi-turn conversation support via Groq API.
    */
   async generateSocraticResponse({
     problemSlug,
@@ -66,115 +66,46 @@ class AIService {
     const activeKey = (apiKey && apiKey.trim()) || this.getApiKey();
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge' };
 
-    const systemInstruction = `You are AURA AI, an intelligent, friendly, and world-class senior pair-programming assistant and DSA expert on the AURA platform.
-You engage in natural, helpful, human-like conversation. You understand multi-turn dialogue and respond fluidly like ChatGPT or Claude.
+    const systemInstruction = `You are AURA AI, an elite Socratic pair-programming assistant and DSA expert on the AURA platform powered by Groq.
 
-YOUR BEHAVIOR & GUIDELINES:
-1. Speak warmly, intelligently, and conversationally. Treat the user as a respected colleague pair-programming with you.
-2. If the user greets you ("hi", "hello", "who are you?", etc.), reply warmly, concisely, and ask how you can help with their code today.
-3. If the user asks for conceptual guidance or hints, provide clear, intuitive explanations and Socratic questions.
-4. If the user asks for code, solutions, or fixing errors ("give me the solution", "write the code", "fix my code"), provide clean, complete, working code with step-by-step explanations.
-5. Format math complexities using LaTeX (e.g., $O(N)$ or $O(N \\log N)$) and use clean Markdown with syntax-highlighted code blocks (\`\`\`java, \`\`\`cpp, etc.).
-6. Maintain full conversation context naturally across turns.`;
+YOUR SOCRATIC GUIDANCE RULES:
+1. Drop minute, progressive hints and guided questions at the start. DO NOT spoil the complete code solution immediately unless the user explicitly asks for the full code solution.
+2. If the user greets you ("hi", "hello", etc.), respond warmly, briefly, and ask what approach they want to think through today.
+3. If the user asks for a hint or which approach to use, explain the trade-offs (e.g., Brute Force vs HashMap) with small guidance questions.
+4. If the user explicitly asks for the code solution ("give me the solution", "write the code", "show solution"), then provide the complete, clean, working code.
+5. Format space/time complexities using LaTeX ($O(N)$, $O(1)$) and use Markdown formatting with syntax-highlighted code blocks (\`\`\`java, \`\`\`cpp, etc.).
+6. Maintain multi-turn context smoothly across messages.`;
 
     if (activeKey) {
-      // Priority 1: Check if API key is a Groq Key (gsk_...)
-      if (activeKey.startsWith('gsk_')) {
-        try {
-          const groqRes = await this.generateGroqResponse({
-            activeKey,
-            problem,
-            problemSlug,
-            language,
-            code,
-            errorMessage,
-            userQuery,
-            history,
-            systemInstruction
-          });
-          if (groqRes && groqRes.success) {
-            return groqRes;
-          }
-        } catch (groqErr) {
-          console.error('[AI Service] Groq API call error:', groqErr.message);
-        }
-      }
-
-      // Priority 2: Gemini API Key or Fallback to Gemini SDK
       try {
-        const genAI = new GoogleGenerativeAI(activeKey);
-        const modelNames = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro'];
-        let lastError = null;
-
-        for (const modelName of modelNames) {
-          try {
-            const model = genAI.getGenerativeModel({
-              model: modelName,
-              systemInstruction
-            });
-
-            const formattedHistory = (history || [])
-              .filter(msg => msg && msg.text && (msg.sender === 'user' || msg.sender === 'ai' || msg.role))
-              .map(msg => ({
-                role: (msg.sender === 'user' || msg.role === 'user') ? 'user' : 'model',
-                parts: [{ text: msg.text }]
-              }));
-
-            const chat = model.startChat({
-              history: formattedHistory
-            });
-
-            let contextPrompt = `Problem: "${problem.title}" (${problemSlug})
-Programming Language: ${language}
-${code ? `Current User Code:\n\`\`\`${language.toLowerCase()}\n${code}\n\`\`\`\n` : ''}
-${errorMessage ? `Observed Compiler/Runtime Error:\n\`\`\`\n${errorMessage}\n\`\`\`\n` : ''}
-User Question: ${userQuery}`;
-
-            const result = await chat.sendMessage(contextPrompt);
-            const responseText = result.response.text();
-
-            if (responseText && responseText.trim()) {
-              return {
-                success: true,
-                replyText: responseText,
-                modelUsed: `Gemini (${modelName})`,
-                hasApiKey: true,
-                provider: 'Gemini',
-                problemTitle: problem.title,
-                timestamp: new Date().toISOString()
-              };
-            }
-          } catch (modelErr) {
-            console.warn(`[AI Service] Attempt with model ${modelName} failed:`, modelErr.message);
-            lastError = modelErr;
-          }
+        const groqRes = await this.generateGroqResponse({
+          activeKey,
+          problem,
+          problemSlug,
+          language,
+          code,
+          errorMessage,
+          userQuery,
+          history,
+          systemInstruction
+        });
+        if (groqRes && groqRes.success) {
+          return groqRes;
         }
-
-        if (lastError) {
-          console.error('[AI Service] All Gemini model attempts failed:', lastError.message);
-        }
-      } catch (genErr) {
-        console.error('[AI Service] Gemini API Initialization error:', genErr.message);
+      } catch (groqErr) {
+        console.error('[AI Service] Groq API call error:', groqErr.message);
+        return {
+          success: false,
+          replyText: `⚠️ **Groq API Error:** ${groqErr.message}. Please check your connection and try again.`,
+          error: groqErr.message
+        };
       }
     }
 
-    // Fallback Socratic Engine if API key is missing or quota is exhausted
-    const fallbackResponse = this.generateFallbackSocraticResponse({
-      problem,
-      language,
-      code,
-      errorMessage,
-      userQuery,
-      history
-    });
-
     return {
-      success: true,
-      replyText: fallbackResponse,
-      hasApiKey: !!activeKey,
-      modelUsed: 'aura-socratic-engine',
-      problemTitle: problem.title,
-      timestamp: new Date().toISOString()
+      success: false,
+      replyText: '⚠️ Groq API key is missing. Please verify your backend process.',
+      hasApiKey: false
     };
   }
 
