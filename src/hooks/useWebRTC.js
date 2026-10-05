@@ -433,8 +433,19 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       try {
         console.log('[WebRTC] Handling SDP offer from:', data.senderId);
         const pc = getOrCreatePeerConnection(data.senderId);
-        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
 
+        // Ensure local audio tracks are attached if user has an active microphone stream
+        if (localAudioStreamRef.current) {
+          localAudioStreamRef.current.getAudioTracks().forEach((track) => {
+            const senders = pc.getSenders();
+            const trackExists = senders.some((s) => s.track && s.track.kind === 'audio');
+            if (!trackExists) {
+              pc.addTrack(track, localAudioStreamRef.current);
+            }
+          });
+        }
+
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
         await drainCandidateQueue(pc);
 
         const answer = await pc.createAnswer();

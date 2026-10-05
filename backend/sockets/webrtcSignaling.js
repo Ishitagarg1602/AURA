@@ -22,8 +22,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:call_incoming', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:call_incoming', payload);
     }
 
@@ -51,8 +50,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:call_response_received', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:call_response_received', payload);
     }
 
@@ -86,8 +84,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:offer_received', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:offer_received', payload);
     }
 
@@ -121,8 +118,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:answer_received', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:answer_received', payload);
     }
 
@@ -156,8 +152,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:ice_candidate_received', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:ice_candidate_received', payload);
     }
 
@@ -182,8 +177,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:screenshare_started_received', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:screenshare_started_received', payload);
     }
 
@@ -210,8 +204,7 @@ function registerWebRTCSignaling(io, socket) {
 
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('webrtc:screen_share_stopped', payload);
-    }
-    if (sessionId) {
+    } else if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:screen_share_stopped', payload);
     }
     console.log(`[WebRTC] Media streaming stopped by ${senderId} in session ${sessionId}`);

@@ -1,80 +1,287 @@
+const { GoogleGenerativeAI } = require('@google/generative-ai');
 const problemStore = require('../models/ProblemStore');
+const fs = require('fs');
+const path = require('path');
 
 class AIService {
+  constructor() {
+    this.runtimeApiKey = process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '';
+  }
+
+  setApiKey(key) {
+    if (typeof key === 'string') {
+      this.runtimeApiKey = key.trim();
+      if (this.runtimeApiKey.startsWith('gsk_')) {
+        process.env.GROQ_API_KEY = this.runtimeApiKey;
+      } else {
+        process.env.GEMINI_API_KEY = this.runtimeApiKey;
+      }
+      this.persistApiKey(this.runtimeApiKey);
+    }
+  }
+
+  getApiKey() {
+    return this.runtimeApiKey || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || '';
+  }
+
+  persistApiKey(key) {
+    try {
+      const envPath = path.join(__dirname, '..', '..', '.env');
+      let content = '';
+      if (fs.existsSync(envPath)) {
+        content = fs.readFileSync(envPath, 'utf8');
+      }
+      if (key.startsWith('gsk_')) {
+        if (content.includes('GROQ_API_KEY=')) {
+          content = content.replace(/GROQ_API_KEY=.*/g, `GROQ_API_KEY=${key}`);
+        } else {
+          content += `\nGROQ_API_KEY=${key}\n`;
+        }
+      } else {
+        if (content.includes('GEMINI_API_KEY=')) {
+          content = content.replace(/GEMINI_API_KEY=.*/g, `GEMINI_API_KEY=${key}`);
+        } else {
+          content += `\nGEMINI_API_KEY=${key}\n`;
+        }
+      }
+      fs.writeFileSync(envPath, content, 'utf8');
+    } catch (err) {
+      console.warn('[AI Service] Failed to persist API key to .env file:', err.message);
+    }
+  }
+
   /**
-   * Generates guided, Socratic pedagogical feedback based on code, error context, and user question.
+   * Generates Socratic pedagogical feedback with multi-turn conversation support.
    */
-  async generateSocraticResponse({ problemSlug, language = 'JAVA', code = '', errorMessage = '', userQuery = '' }) {
+  async generateSocraticResponse({
+    problemSlug,
+    language = 'JAVA',
+    code = '',
+    errorMessage = '',
+    userQuery = '',
+    history = [],
+    apiKey = null
+  }) {
+    const activeKey = (apiKey && apiKey.trim()) || this.getApiKey();
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge' };
 
-    const queryLower = (userQuery || '').toLowerCase();
-    const errorLower = (errorMessage || '').toLowerCase();
+    const systemInstruction = `You are AURA AI, an elite Socratic pair-programming tutor and DSA expert on the AURA coding platform.
+Your objective is to guide students on coding problems using Socratic questioning, conceptual hints, and diagnostic analysis.
+CRITICAL RULES:
+1. DO NOT give away the complete code solution immediately unless the user explicitly asks for the full code solution.
+2. Provide line-by-line observations, edge cases, space/time complexity hints ($O(N)$ formatting), and conceptual questions.
+3. If error messages are provided, explain the root cause in accessible terms.
+4. Keep answers clean, engaging, markdown-formatted with syntax highlighted code blocks (\`\`\`language ... \`\`\`).
+5. Maintain conversation context naturally across turns.`;
 
-    let SocraticGuidance = '';
+    if (activeKey) {
+      // Priority 1: Check if API key is a Groq Key (gsk_...)
+      if (activeKey.startsWith('gsk_')) {
+        try {
+          const groqRes = await this.generateGroqResponse({
+            activeKey,
+            problem,
+            problemSlug,
+            language,
+            code,
+            errorMessage,
+            userQuery,
+            history,
+            systemInstruction
+          });
+          if (groqRes && groqRes.success) {
+            return groqRes;
+          }
+        } catch (groqErr) {
+          console.error('[AI Service] Groq API call error:', groqErr.message);
+        }
+      }
 
-    // Analysis 1: Index out of bounds or NullPointer error detection
-    if (errorLower.includes('arrayindexoutofboundsexception') || errorLower.includes('out of bounds')) {
-      SocraticGuidance = `### 🔍 Socratic Diagnostic: Array Index Out of Bounds
+      // Priority 2: Gemini API Key or Fallback to Gemini SDK
+      try {
+        const genAI = new GoogleGenerativeAI(activeKey);
+        const modelNames = ['gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro'];
+        let lastError = null;
 
-You hit an \`ArrayIndexOutOfBoundsException\`. In **${language}**, array indices range strictly from \`0\` to \`array.length - 1\`.
+        for (const modelName of modelNames) {
+          try {
+            const model = genAI.getGenerativeModel({
+              model: modelName,
+              systemInstruction
+            });
 
-**Key Observation to Inspect:**
-- Check your loop termination boundary. Are you using \`i <= array.length\` instead of \`i < array.length\`?
-- If accessing \`array[i + 1]\`, ensure your loop stops at \`i < array.length - 1\`.
+            const formattedHistory = (history || [])
+              .filter(msg => msg && msg.text && (msg.sender === 'user' || msg.sender === 'ai' || msg.role))
+              .map(msg => ({
+                role: (msg.sender === 'user' || msg.role === 'user') ? 'user' : 'model',
+                parts: [{ text: msg.text }]
+              }));
 
-> 💡 **Self-Correction Action:** Examine line-by-line where index dereferencing occurs in your loop and test with a 2-element array manually.`;
+            const chat = model.startChat({
+              history: formattedHistory
+            });
 
-    } else if (errorLower.includes('nullpointerexception') || errorLower.includes('npe') || errorLower.includes('cannot read property')) {
-      SocraticGuidance = `### 🔍 Socratic Diagnostic: Null Pointer Reference
+            let contextPrompt = `Problem: "${problem.title}" (${problemSlug})
+Programming Language: ${language}
+${code ? `Current User Code:\n\`\`\`${language.toLowerCase()}\n${code}\n\`\`\`\n` : ''}
+${errorMessage ? `Observed Compiler/Runtime Error:\n\`\`\`\n${errorMessage}\n\`\`\`\n` : ''}
+User Question: ${userQuery}`;
 
-A reference variable was accessed before being initialized or after pointing to \`null\`.
+            const result = await chat.sendMessage(contextPrompt);
+            const responseText = result.response.text();
 
-**Questions to Consider:**
-- If working with TreeNodes or ListNodes (e.g., \`node.next\` or \`node.left\`), are you checking \`if (node != null)\` before accessing its fields?
-- Trace your base case in recursion: Is your recursive call stopping when reaching a leaf node?`;
+            if (responseText && responseText.trim()) {
+              return {
+                success: true,
+                replyText: responseText,
+                modelUsed: `Gemini (${modelName})`,
+                hasApiKey: true,
+                provider: 'Gemini',
+                problemTitle: problem.title,
+                timestamp: new Date().toISOString()
+              };
+            }
+          } catch (modelErr) {
+            console.warn(`[AI Service] Attempt with model ${modelName} failed:`, modelErr.message);
+            lastError = modelErr;
+          }
+        }
 
-    } else if (queryLower.includes('time complexity') || queryLower.includes('optimization') || queryLower.includes('faster')) {
-      SocraticGuidance = `### ⏱️ Performance & Complexity Analysis
-
-For **${problem.title}**:
-- **Brute Force Approach:** Nested loops usually yield $O(N^2)$ time complexity.
-- **Optimal Strategy:** Can you trade space for time using a **HashMap** or **HashSet** to achieve $O(N)$ linear time?
-- **Two-Pointer Alternative:** If the array can be sorted, a two-pointer technique achieves $O(N \\log N)$ time and $O(1)$ auxiliary space.
-
-> ❓ **Reflective Question:** What redundant work is your current implementation repeating across iterations?`;
-
-    } else if (queryLower.includes('hint') || queryLower.includes('logic') || queryLower.includes('how to solve')) {
-      SocraticGuidance = `### 💡 Guided Concept Hint for "${problem.title}"
-
-1. **Understand the Goal:** Carefully map the input constraints and target output requirements.
-2. **Break into Sub-problems:** Write out the state transition or dry-run a tiny sample input on paper first.
-3. **Edge Cases to Guard:** Consider empty inputs, single-element arrays, negative values, or duplicate keys.
-
-> 🛠️ **Next Step:** What algorithm or data structure best maintains fast lookup for elements you've already seen?`;
-
-    } else {
-      // General Socratic feedback synthesis
-      SocraticGuidance = `### 🤖 AURA Socratic Pair-Programmer
-
-I examined your **${language}** code for **${problem.title}**.
-
-${code ? '**Code Inspection Notice:** Your code structure is set up. Let\'s step through your logic.' : ''}
-${errorMessage ? `**Observed Output / Stderr:** \`${errorMessage}\`` : ''}
-
-**Guided Socratic Feedback:**
-- **Step 1:** Review your variable initializations and loop invariants.
-- **Step 2:** Verify that your method signature matches the expected return type for **${problem.title}**.
-- **Step 3:** Test your solution against the sample test cases provided in the workspace pane.
-
-> 💬 Ask me a specific question like *"Why is my loop failing?"* or *"How do I optimize time complexity?"* to explore further!`;
+        if (lastError) {
+          console.error('[AI Service] All Gemini model attempts failed:', lastError.message);
+        }
+      } catch (genErr) {
+        console.error('[AI Service] Gemini API Initialization error:', genErr.message);
+      }
     }
+
+    // Fallback Socratic Engine if API key is missing or quota is exhausted
+    const fallbackResponse = this.generateFallbackSocraticResponse({
+      problem,
+      language,
+      code,
+      errorMessage,
+      userQuery,
+      history
+    });
 
     return {
       success: true,
-      replyText: SocraticGuidance,
+      replyText: fallbackResponse,
+      hasApiKey: !!activeKey,
+      modelUsed: 'aura-socratic-engine',
       problemTitle: problem.title,
       timestamp: new Date().toISOString()
     };
+  }
+
+  async generateGroqResponse({ activeKey, problem, problemSlug, language, code, errorMessage, userQuery, history, systemInstruction }) {
+    const groqModels = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+    let lastError = null;
+
+    const messages = [{ role: 'system', content: systemInstruction }];
+
+    (history || []).forEach(msg => {
+      if (msg && msg.text) {
+        messages.push({
+          role: (msg.sender === 'user' || msg.role === 'user') ? 'user' : 'assistant',
+          content: msg.text
+        });
+      }
+    });
+
+    let contextPrompt = `Problem: "${problem.title}" (${problemSlug})
+Programming Language: ${language}
+${code ? `Current User Code:\n\`\`\`${language.toLowerCase()}\n${code}\n\`\`\`\n` : ''}
+${errorMessage ? `Observed Compiler/Runtime Error:\n\`\`\`\n${errorMessage}\n\`\`\`\n` : ''}
+User Question: ${userQuery}`;
+
+    messages.push({ role: 'user', content: contextPrompt });
+
+    for (const modelName of groqModels) {
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${activeKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: modelName,
+            messages,
+            temperature: 0.7,
+            max_tokens: 1500
+          })
+        });
+
+        const data = await res.json();
+        if (res.ok && data.choices && data.choices[0] && data.choices[0].message) {
+          return {
+            success: true,
+            replyText: data.choices[0].message.content,
+            modelUsed: `Groq (${modelName})`,
+            hasApiKey: true,
+            provider: 'Groq',
+            problemTitle: problem.title,
+            timestamp: new Date().toISOString()
+          };
+        } else if (data.error) {
+          throw new Error(data.error.message || 'Groq API error');
+        }
+      } catch (err) {
+        console.warn(`[AI Service] Groq model ${modelName} failed:`, err.message);
+        lastError = err;
+      }
+    }
+
+    if (lastError) throw lastError;
+  }
+
+  generateFallbackSocraticResponse({ problem, language, code, errorMessage, userQuery, history }) {
+    const queryLower = (userQuery || '').toLowerCase();
+    const errorLower = (errorMessage || '').toLowerCase();
+    const turnCount = (history || []).length;
+
+    let response = '';
+
+    if (!this.getApiKey()) {
+      response += `> 💡 **Notice:** To unlock full unlimited high-speed AI (Groq Llama 3 / Gemini), click **"🔑 Set API Key"** in the top bar above!\n\n`;
+    }
+
+    if (errorLower.includes('arrayindexoutofboundsexception') || errorLower.includes('out of bounds')) {
+      response += `### 🔍 Socratic Diagnostic: Array Index Out of Bounds
+
+You encountered an index out of bounds error in **${language}**.
+- Check your loop termination boundary: Are you using \`i <= length\` instead of \`i < length\`?
+- If dereferencing \`array[i + 1]\`, guard against reaching the last index.
+
+> 🛠️ **Next Step:** Trace your loop bound with a sample 2-element input!`;
+    } else if (errorLower.includes('nullpointerexception') || errorLower.includes('npe') || errorLower.includes('cannot read property')) {
+      response += `### 🔍 Socratic Diagnostic: Null Pointer Reference
+
+A reference variable was accessed before initialization.
+- Check null guards before accessing \`.next\`, \`.left\`, or \`.right\`.
+- Ensure base cases return before accessing child pointers.`;
+    } else if (queryLower.includes('complexity') || queryLower.includes('time') || queryLower.includes('optimize')) {
+      response += `### ⏱️ Performance & Space-Time Analysis
+For **${problem.title}**:
+- **Brute Force:** $O(N^2)$ via nested iterations.
+- **HashMap/HashSet Strategy:** $O(N)$ time with $O(N)$ space trade-off.
+- **Two Pointers:** $O(N \\log N)$ if sorted.`;
+    } else {
+      response += `### 🤖 AURA Socratic Pair-Programmer (Turn ${Math.floor(turnCount / 2) + 1})
+
+I inspected your query for **${problem.title}** (\`${language}\`).
+
+**Key Guidance:**
+1. **Goal Check:** What invariant or property must remain true after each step?
+2. **Edge Cases:** Have you tested empty arrays, single elements, or duplicate values?
+3. **Data Structure Choice:** Would a stack, queue, or hash table simplify lookups?
+
+> 💬 Ask a specific question like *"How do I handle negative numbers?"* or *"How do I reduce space complexity?"*!`;
+    }
+
+    return response;
   }
 }
 

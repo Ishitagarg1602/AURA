@@ -70,6 +70,14 @@ export default function TalkWithFriendPane({
     }
   }, [isCallActive, isCalling]);
 
+  // Auto-switch tab to 'screen' if remote screen share starts
+  useEffect(() => {
+    if (isReceiving) {
+      setActiveTab('screen');
+      soundEffects.playMessagePop();
+    }
+  }, [isReceiving]);
+
   // 1. Fetch Friends from REST API
   const fetchFriends = useCallback(async () => {
     try {
@@ -246,6 +254,80 @@ export default function TalkWithFriendPane({
           problemSlug={problemSlug}
           onEndSession={() => endSession(activeSession.sessionId)}
         />
+
+        {/* Persistent Live Broadcast Bar for Active Call or Screen Share */}
+        {(isReceiving || isSharing || isCallActive) && (
+          <div
+            style={{
+              padding: '6px 14px',
+              backgroundColor: isReceiving || isSharing ? 'rgba(99, 102, 241, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+              borderBottom: '1px solid var(--border-color)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              color: 'var(--text-primary)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '50%',
+                  backgroundColor: '#10b981',
+                  boxShadow: '0 0 8px #10b981'
+                }}
+              />
+              {isReceiving ? (
+                <span>📺 {activeFriendProfile.fullName}'s Screen is Live</span>
+              ) : isSharing ? (
+                <span>📺 You are Broadcasting Screen to {activeFriendProfile.fullName}</span>
+              ) : (
+                <span>🎙️ Live Audio Call Active with {activeFriendProfile.fullName}</span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {(isReceiving || isSharing) && activeTab !== 'screen' && (
+                <button
+                  onClick={() => setActiveTab('screen')}
+                  style={{
+                    padding: '3px 8px',
+                    backgroundColor: 'var(--accent-color)',
+                    color: '#fff',
+                    border: 'none',
+                    borderRadius: '4px',
+                    fontSize: '0.7rem',
+                    cursor: 'pointer',
+                    fontWeight: 600
+                  }}
+                >
+                  View Screen
+                </button>
+              )}
+
+              {isCallActive && activeTab !== 'call' && (
+                <button
+                  onClick={() => setActiveTab('call')}
+                  style={{
+                    padding: '3px 8px',
+                    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                    color: '#10b981',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    borderRadius: '4px',
+                    fontSize: '0.7rem',
+                    cursor: 'pointer',
+                    fontWeight: 600
+                  }}
+                >
+                  Open Call Controls
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Navigation Sub-Tabs: Live Voice Call (ChatGPT Orb), Text Chat, Dry-Run Board, Voice Notes, Screen Share */}
         <div

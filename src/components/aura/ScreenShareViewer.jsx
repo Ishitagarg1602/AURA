@@ -15,17 +15,35 @@ export default function ScreenShareViewer({
   const containerRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Attach remote stream to remote video element
-  useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
-      remoteVideoRef.current.srcObject = remoteStream;
+  // Attach remote stream using Callback Ref to ensure immediate binding on mount
+  const setRemoteVideoRef = useCallback((node) => {
+    remoteVideoRef.current = node;
+    if (node && remoteStream) {
+      node.srcObject = remoteStream;
+      node.play().catch((e) => console.warn('[ScreenShareViewer Remote Play]', e));
     }
   }, [remoteStream]);
 
-  // Attach local stream to local preview video element
+  // Attach local stream using Callback Ref
+  const setLocalVideoRef = useCallback((node) => {
+    localVideoRef.current = node;
+    if (node && localStream) {
+      node.srcObject = localStream;
+      node.play().catch((e) => console.warn('[ScreenShareViewer Local Play]', e));
+    }
+  }, [localStream]);
+
+  useEffect(() => {
+    if (remoteVideoRef.current && remoteStream) {
+      remoteVideoRef.current.srcObject = remoteStream;
+      remoteVideoRef.current.play().catch((e) => console.warn('[ScreenShareViewer Remote Stream Update]', e));
+    }
+  }, [remoteStream]);
+
   useEffect(() => {
     if (localVideoRef.current && localStream) {
       localVideoRef.current.srcObject = localStream;
+      localVideoRef.current.play().catch((e) => console.warn('[ScreenShareViewer Local Stream Update]', e));
     }
   }, [localStream]);
 
@@ -172,7 +190,7 @@ export default function ScreenShareViewer({
         {/* Remote Screen Stream */}
         {isReceiving ? (
           <video
-            ref={remoteVideoRef}
+            ref={setRemoteVideoRef}
             autoPlay
             playsInline
             style={{
@@ -195,7 +213,7 @@ export default function ScreenShareViewer({
             }}
           >
             <video
-              ref={localVideoRef}
+              ref={setLocalVideoRef}
               autoPlay
               muted
               playsInline

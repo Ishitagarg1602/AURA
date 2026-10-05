@@ -109,6 +109,24 @@ async function testApiEndpoints() {
       console.log(`  Submissions history count: ${history.body.count}`);
       console.log('  Latest submission record:', history.body.data[0]);
 
+      // 7. GET /api/aura/ai-key-status & POST /api/aura/talk-ai test
+      console.log('\n📌 API TEST 7: AI Socratic Chat & Key Endpoints');
+      const keyStatus = await getJSON('/api/aura/ai-key-status');
+      console.log('  AI Key Status:', keyStatus.body);
+
+      const aiRes = await postJSON('/api/aura/talk-ai', {
+        problemSlug: 'two-sum',
+        language: 'JAVA',
+        userQuery: 'How can I optimize two sum using a hash map?',
+        history: [
+          { sender: 'user', text: 'What algorithm should I use?' },
+          { sender: 'ai', text: 'You can use a two-pointer approach or a hash map.' }
+        ]
+      });
+      console.log('  AI Response Status:', aiRes.statusCode);
+      console.log('  AI Provider & Model:', aiRes.body.provider, aiRes.body.modelUsed);
+      console.log('  AI Reply Snippet:', aiRes.body.replyText ? aiRes.body.replyText.substring(0, 150) + '...' : aiRes.body);
+
       console.log('\n====================================================');
       console.log('🎉 ALL EXPRESS API ENDPOINT TESTS COMPLETED SUCCESSFULLY!');
       console.log('====================================================\n');

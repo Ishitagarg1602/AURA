@@ -24,5 +24,31 @@
     "sizeBytes": 41,
     "durationSec": 4,
     "createdAt": "2026-10-05T17:11:31.556Z"
+  },
+  {
+    "messageId": "msg_1791222905534_7874478e",
+    "sessionId": "sess_test_123",
+    "senderId": "user_Saanvi",
+    "senderName": "Friend",
+    "receiverId": "user_Alex",
+    "filename": "msg_1791222905534_7874478e.webm",
+    "audioUrl": "/api/voice/audio/msg_1791222905534_7874478e.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 41,
+    "durationSec": 5,
+    "createdAt": "2026-10-05T17:55:05.534Z"
+  },
+  {
+    "messageId": "msg_1791222905787_01de7286",
+    "sessionId": "sess_1791222905786_s5kom",
+    "senderId": "user_A",
+    "senderName": "Saanvi",
+    "receiverId": "user_B",
+    "filename": "msg_1791222905787_01de7286.webm",
+    "audioUrl": "/api/voice/audio/msg_1791222905787_01de7286.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 41,
+    "durationSec": 4,
+    "createdAt": "2026-10-05T17:55:05.788Z"
   }
 ]

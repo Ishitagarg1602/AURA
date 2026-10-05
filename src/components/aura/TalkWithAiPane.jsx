@@ -222,7 +222,7 @@ export default function TalkWithAiPane({
     {
       id: 'welcome',
       sender: 'ai',
-      text: `👋 **Hello! I'm AURA AI**, your Socratic pair-programming assistant.\n\nI can analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, or pick one of the quick suggestions below!`,
+      text: `👋 **Hello! I'm AURA AI**, your Socratic pair-programming assistant powered by **Google Gemini 1.5 Flash**.\n\nI analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, or pick one of the quick suggestions below!`,
       timestamp: new Date().toISOString()
     }
   ]);
@@ -232,12 +232,72 @@ export default function TalkWithAiPane({
   const [includeError, setIncludeError] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Gemini API Key State
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [keyPreview, setKeyPreview] = useState('');
+  const [showKeyModal, setShowKeyModal] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [isSavingKey, setIsSavingKey] = useState(false);
+  const [keySaveMessage, setKeySaveMessage] = useState(null);
+
   const messagesEndRef = useRef(null);
+
+  // Check Gemini API Key status on load
+  const checkKeyStatus = async () => {
+    try {
+      const res = await fetch('/api/aura/ai-key-status');
+      const data = await res.json();
+      if (data.success) {
+        setHasApiKey(data.hasApiKey);
+        setKeyPreview(data.keyPreview || '');
+      }
+    } catch (err) {
+      console.warn('[AI Pane] Failed to check key status:', err);
+    }
+  };
+
+  useEffect(() => {
+    checkKeyStatus();
+  }, []);
 
   // Auto-scroll on new messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
+
+  // Save API Key handler
+  const handleSaveApiKey = async (e) => {
+    if (e) e.preventDefault();
+    if (!apiKeyInput.trim()) return;
+
+    setIsSavingKey(true);
+    setKeySaveMessage(null);
+
+    try {
+      const res = await fetch('/api/aura/ai-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: apiKeyInput.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to save Gemini API key');
+      }
+
+      setHasApiKey(true);
+      setKeySaveMessage({ type: 'success', text: '✅ Gemini API Key activated successfully!' });
+      setApiKeyInput('');
+      await checkKeyStatus();
+      setTimeout(() => {
+        setShowKeyModal(false);
+        setKeySaveMessage(null);
+      }, 1500);
+    } catch (err) {
+      setKeySaveMessage({ type: 'error', text: `⚠️ ${err.message}` });
+    } finally {
+      setIsSavingKey(false);
+    }
+  };
 
   // Extract compiler error if any exists from executionState
   const getErrorMessage = () => {
@@ -263,12 +323,21 @@ export default function TalkWithAiPane({
       timestamp: new Date().toISOString()
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    const updatedMessages = [...messages, userMessage];
+    setMessages(updatedMessages);
     setInputQuery('');
     setIsLoading(true);
 
     const errorMsg = includeError ? getErrorMessage() : '';
     const codePayload = includeCode ? code : '';
+
+    // Build multi-turn history payload
+    const formattedHistory = updatedMessages
+      .filter((m) => m.id !== 'welcome' && m.id !== 'welcome_reset' && m.text)
+      .map((m) => ({
+        sender: m.sender,
+        text: m.text
+      }));
 
     try {
       const res = await fetch('/api/aura/talk-ai', {
@@ -279,7 +348,8 @@ export default function TalkWithAiPane({
           language: language || 'JAVA',
           code: codePayload,
           errorMessage: errorMsg,
-          userQuery: textToSend
+          userQuery: textToSend,
+          history: formattedHistory
         })
       });
 
@@ -292,6 +362,7 @@ export default function TalkWithAiPane({
         id: `ai_${Date.now()}`,
         sender: 'ai',
         text: data.replyText,
+        modelUsed: data.modelUsed,
         timestamp: data.timestamp || new Date().toISOString()
       };
 
@@ -328,7 +399,8 @@ export default function TalkWithAiPane({
         flexDirection: 'column',
         height: '100%',
         backgroundColor: 'var(--bg-secondary)',
-        overflow: 'hidden'
+        overflow: 'hidden',
+        position: 'relative'
       }}
     >
       {/* Context Selection Toolbar */}
@@ -415,31 +487,182 @@ export default function TalkWithAiPane({
           </label>
         </div>
 
-        <button
-          onClick={() =>
-            setMessages([
-              {
-                id: 'welcome_reset',
-                sender: 'ai',
-                text: '🧹 Conversation cleared! Ask me anything regarding your solution or problem approach.',
-                timestamp: new Date().toISOString()
-              }
-            ])
-          }
-          title="Clear Conversation"
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {/* API Key Status & Config Button */}
+          <button
+            onClick={() => setShowKeyModal(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '3px 8px',
+              borderRadius: '6px',
+              backgroundColor: hasApiKey ? 'rgba(34, 197, 94, 0.12)' : 'rgba(234, 179, 8, 0.12)',
+              border: `1px solid ${hasApiKey ? 'rgba(34, 197, 94, 0.3)' : 'rgba(234, 179, 8, 0.3)'}`,
+              color: hasApiKey ? '#4ade80' : '#fde047',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+            title="Configure Gemini API Key"
+          >
+            <span>{hasApiKey ? '🟢 Gemini API Active' : '🔑 Set Gemini API Key'}</span>
+            {keyPreview && <span style={{ opacity: 0.7, fontSize: '0.68rem' }}>({keyPreview})</span>}
+          </button>
+
+          <button
+            onClick={() =>
+              setMessages([
+                {
+                  id: 'welcome_reset',
+                  sender: 'ai',
+                  text: '🧹 Conversation cleared! Ask me anything regarding your solution or problem approach.',
+                  timestamp: new Date().toISOString()
+                }
+              ])
+            }
+            title="Clear Conversation"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--text-muted)',
+              fontSize: '0.72rem',
+              cursor: 'pointer',
+              padding: '2px 6px',
+              borderRadius: '4px'
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      {/* API Key Modal Dialog */}
+      {showKeyModal && (
+        <div
           style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-muted)',
-            fontSize: '0.72rem',
-            cursor: 'pointer',
-            padding: '2px 6px',
-            borderRadius: '4px'
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
           }}
         >
-          Clear
-        </button>
-      </div>
+          <div
+            style={{
+              backgroundColor: 'var(--bg-tertiary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '12px',
+              width: '100%',
+              maxWidth: '440px',
+              padding: '20px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span>🔑</span> Configure Google Gemini API Key
+              </h3>
+              <button
+                onClick={() => setShowKeyModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '1.1rem' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4, marginBottom: '14px' }}>
+              Enter your Google Gemini API key to enable high-speed multi-turn Socratic pair programming with <strong>Gemini 1.5 Flash</strong>.
+            </p>
+
+            <form onSubmit={handleSaveApiKey}>
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>
+                  Gemini API Key (AI Studio)
+                </label>
+                <input
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="AIzaSy..."
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    backgroundColor: 'var(--bg-secondary)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.85rem',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                <div style={{ marginTop: '6px', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  Don't have a key? <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-color)' }}>Get a free Gemini API key here</a>.
+                </div>
+              </div>
+
+              {keySaveMessage && (
+                <div
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    marginBottom: '14px',
+                    backgroundColor: keySaveMessage.type === 'success' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                    color: keySaveMessage.type === 'success' ? '#4ade80' : '#f87171',
+                    border: `1px solid ${keySaveMessage.type === 'success' ? 'rgba(34, 197, 94, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`
+                  }}
+                >
+                  {keySaveMessage.text}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowKeyModal(false)}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-color)',
+                    backgroundColor: 'transparent',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.8rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingKey || !apiKeyInput.trim()}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    backgroundColor: 'var(--accent-color)',
+                    color: '#fff',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: isSavingKey || !apiKeyInput.trim() ? 'not-allowed' : 'pointer',
+                    opacity: isSavingKey || !apiKeyInput.trim() ? 0.6 : 1
+                  }}
+                >
+                  {isSavingKey ? 'Saving...' : 'Save & Activate'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Chat Messages Feed */}
       <div

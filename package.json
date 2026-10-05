@@ -8,9 +8,11 @@
     "server": "node backend/server.js"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "@monaco-editor/react": "^4.6.0",
     "cors": "^2.8.6",
     "debug": "^4.3.4",
+    "dotenv": "^18.0.5",
     "express": "^4.18.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
