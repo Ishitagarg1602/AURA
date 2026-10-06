@@ -24,6 +24,10 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
 
     const socket = io(SOCKET_SERVER_URL, {
       transports: ['websocket', 'polling'],
+      extraHeaders: {
+        'Bypass-Tunnel-Reminder': 'true',
+        'ngrok-skip-browser-warning': 'true'
+      },
       autoConnect: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000

@@ -23,7 +23,10 @@ const server = http.createServer(app);
 const PORT = process.env.PORT || 5000;
 
 // Enable CORS and JSON body parsing
-app.use(cors());
+app.use(cors({
+  origin: '*',
+  allowedHeaders: ['Content-Type', 'Authorization', 'Bypass-Tunnel-Reminder', 'ngrok-skip-browser-warning', 'x-requested-with']
+}));
 app.use(express.json({ limit: '10mb' }));
 
 // Serve static voice recording uploads
