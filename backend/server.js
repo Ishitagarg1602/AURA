@@ -16,7 +16,10 @@ const aiRoutes = require('./routes/aiRoutes');
 const friendRoutes = require('./routes/friendRoutes');
 const sessionRoutes = require('./routes/sessionRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const leaderboardRoutes = require('./routes/leaderboardRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 const { initSocketServer } = require('./sockets/socketServer');
+const { initYjsServer } = require('./sockets/yjsServer');
 
 const app = express();
 const server = http.createServer(app);
@@ -41,9 +44,14 @@ app.use('/api/aura', aiRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/leaderboard', leaderboardRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Initialize Socket.io Real-Time Engine
 const io = initSocketServer(server);
+
+// Initialize Yjs Multi-Cursor CRDT WebSocket Engine
+const yjsWss = initYjsServer(server);
 
 // Serve compiled React production frontend build (dist folder) for seamless Localhost & Tunnel deployment
 const fs = require('fs');
@@ -102,5 +110,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, io };
+module.exports = { app, server, io, yjsWss };
 

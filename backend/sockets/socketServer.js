@@ -1,6 +1,8 @@
 const { Server } = require('socket.io');
 const { registerFriendSessionHandlers } = require('./friendSessionHandler');
 const { registerWebRTCSignaling } = require('./webrtcSignaling');
+const { registerWhiteboardHandlers } = require('./whiteboardHandler');
+const { registerHighlighterHandlers } = require('./highlighterHandler');
 
 let io = null;
 
@@ -48,6 +50,8 @@ function initSocketServer(httpServer) {
     // Register module handlers
     registerFriendSessionHandlers(io, socket);
     registerWebRTCSignaling(io, socket);
+    registerWhiteboardHandlers(io, socket);
+    registerHighlighterHandlers(io, socket);
 
     socket.on('disconnect', (reason) => {
       console.log(`[Socket.io] Client disconnected: ${socket.id} (Reason: ${reason})`);

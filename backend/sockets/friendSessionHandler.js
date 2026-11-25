@@ -65,7 +65,8 @@ function registerFriendSessionHandlers(io, socket) {
    * Send Collaboration Session Request (User A -> User B)
    */
   socket.on('session:request', (data = {}, callback) => {
-    const { requesterId, requesterName, targetId, problemContext } = data;
+    const requesterId = data.requesterId || socket.userId;
+    const { requesterName, targetId, problemContext } = data;
 
     if (!targetId || !requesterId) {
       const errRes = { success: false, error: 'requesterId and targetId are required.' };
@@ -260,6 +261,43 @@ function registerFriendSessionHandlers(io, socket) {
       console.error('[Chat] Error in chat:send:', err);
       if (typeof callback === 'function') callback({ success: false, error: err.message });
     }
+  });
+
+  /**
+   * Real-Time Chat Typing Indicator Event
+   */
+  socket.on('chat:typing', (data = {}) => {
+    const { sessionId, isTyping } = data;
+    if (sessionId) {
+      socket.to(`session:${sessionId}`).emit('chat:typing_status', {
+        sessionId,
+        userId: socket.userId || data.senderId,
+        username: socket.username || data.senderName || 'Friend',
+        isTyping: !!isTyping
+      });
+    }
+  });
+
+  /**
+   * Chat Mark Read Notification Event
+   */
+  socket.on('chat:mark_read', (data = {}, callback) => {
+    const { sessionId } = data;
+    if (typeof callback === 'function') callback({ success: true, sessionId });
+  });
+
+  /**
+   * Cancel Pending Session Request
+   */
+  socket.on('session:cancel_request', (data = {}, callback) => {
+    const { requestId, targetId } = data;
+    if (requestId && pendingRequests.has(requestId)) {
+      pendingRequests.delete(requestId);
+      if (targetId) {
+        io.to(`user:${targetId}`).emit('session:request_cancelled', { requestId });
+      }
+    }
+    if (typeof callback === 'function') callback({ success: true, requestId });
   });
 
   /**

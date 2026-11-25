@@ -112,6 +112,62 @@ class ProblemStore {
       starterTemplates: generateStarterTemplates(problem)
     };
   }
+
+  /**
+   * Add a new problem to the store (Admin action)
+   * @param {Object} problemData 
+   */
+  addProblem(problemData) {
+    if (!problemData || !problemData.title || !problemData.slug) {
+      throw new Error('Title and slug are required to add a problem.');
+    }
+    const existing = this.problems.find(p => p.slug === problemData.slug);
+    if (existing) {
+      throw new Error(`Problem with slug '${problemData.slug}' already exists.`);
+    }
+    const newProblem = {
+      id: problemData.id || `prob_${Date.now()}`,
+      title: problemData.title,
+      slug: problemData.slug,
+      difficulty: problemData.difficulty || 'MEDIUM',
+      category: problemData.category || 'Algorithms',
+      description: problemData.description || '',
+      constraints: problemData.constraints || '',
+      inputFormat: problemData.inputFormat || '',
+      outputFormat: problemData.outputFormat || '',
+      sampleTestCases: problemData.sampleTestCases || [],
+      hiddenTestCases: problemData.hiddenTestCases || []
+    };
+    this.problems.unshift(newProblem);
+    return newProblem;
+  }
+
+  /**
+   * Append test cases to a problem (Admin action)
+   * @param {string} slug 
+   * @param {Array} newTestCases 
+   */
+  addTestCases(slug, newTestCases = []) {
+    const problem = this.problems.find(p => p.slug === slug || p.id === slug);
+    if (!problem) throw new Error(`Problem '${slug}' not found.`);
+
+    if (!problem.hiddenTestCases) problem.hiddenTestCases = [];
+    if (!problem.sampleTestCases) problem.sampleTestCases = [];
+
+    newTestCases.forEach(tc => {
+      if (tc.isHidden) {
+        problem.hiddenTestCases.push(tc);
+      } else {
+        problem.sampleTestCases.push(tc);
+      }
+    });
+
+    return {
+      slug,
+      sampleCount: problem.sampleTestCases.length,
+      hiddenCount: problem.hiddenTestCases.length
+    };
+  }
 }
 
 // Singleton instance
