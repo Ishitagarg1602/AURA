@@ -20,6 +20,10 @@ const leaderboardRoutes = require('./routes/leaderboardRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const { initSocketServer } = require('./sockets/socketServer');
 const { initYjsServer } = require('./sockets/yjsServer');
+const { createRateLimiter } = require('./middleware/rateLimiter');
+const dbPool = require('./db/pool');
+const redisClient = require('./cache/redisClient');
+const { runMigrations } = require('./db/migrate');
 
 const app = express();
 const server = http.createServer(app);
@@ -35,12 +39,18 @@ app.use(express.json({ limit: '10mb' }));
 // Serve static voice recording uploads
 app.use('/uploads/voice', express.static(path.join(__dirname, 'uploads', 'voice')));
 
+// Rate limiters (Redis-backed with in-memory TTL fallback)
+const aiRateLimiter = createRateLimiter({ windowSec: 60, maxRequests: 60, keyPrefix: 'rl:aura' });
+const execRateLimiter = createRateLimiter({ windowSec: 60, maxRequests: 45, keyPrefix: 'rl:exec' });
+
 // Mount API routes
 app.use('/api', problemRoutes);
+app.use('/api/run', execRateLimiter);
+app.use('/api/submit', execRateLimiter);
 app.use('/api', executionRoutes);
 app.use('/api', voiceRoutes);
 app.use('/api/auth', authRoutes);
-app.use('/api/aura', aiRoutes);
+app.use('/api/aura', aiRateLimiter, aiRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/sessions', sessionRoutes);
 app.use('/api/chat', chatRoutes);
@@ -77,11 +87,15 @@ if (fs.existsSync(distPath)) {
   });
 }
 
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  const pgOk = await dbPool.checkConnection();
+  const redisOk = redisClient.isRedisConnected();
   res.json({
     status: 'ok',
-    service: 'AURA Execution & Real-Time Backend',
+    service: 'AURA Execution, AI & Real-Time Backend',
     socketEngine: 'Socket.io Active',
+    postgres: pgOk ? 'connected' : 'in-memory-fallback',
+    redis: redisOk ? 'connected' : 'in-memory-fallback',
     timestamp: new Date().toISOString()
   });
 });
@@ -99,6 +113,7 @@ app.use((err, req, res, next) => {
 
 // Start Express + Socket.io server
 if (require.main === module) {
+  runMigrations().catch(() => {});
   server.listen(PORT, () => {
     console.log('\n====================================================');
     console.log(`🚀 AURA Execution & Real-Time Backend running on port ${PORT}`);

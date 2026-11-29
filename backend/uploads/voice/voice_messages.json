@@ -167,5 +167,31 @@
     "sizeBytes": 69,
     "durationSec": 4,
     "createdAt": "2026-11-25T16:50:57.637Z"
+  },
+  {
+    "messageId": "msg_1795942371053_495bdf0a",
+    "sessionId": "sess_1795942371046_75gyy",
+    "senderId": "usr_alex_social",
+    "senderName": "Alex Rivera",
+    "receiverId": "",
+    "filename": "msg_1795942371053_495bdf0a.webm",
+    "audioUrl": "/api/voice/audio/msg_1795942371053_495bdf0a.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 69,
+    "durationSec": 4,
+    "createdAt": "2026-11-29T08:52:51.053Z"
+  },
+  {
+    "messageId": "msg_1795942752974_42608065",
+    "sessionId": "sess_1795942752969_knhwi",
+    "senderId": "usr_alex_social",
+    "senderName": "Alex Rivera",
+    "receiverId": "",
+    "filename": "msg_1795942752974_42608065.webm",
+    "audioUrl": "/api/voice/audio/msg_1795942752974_42608065.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 69,
+    "durationSec": 4,
+    "createdAt": "2026-11-29T08:59:12.975Z"
   }
 ]

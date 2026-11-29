@@ -2,7 +2,9 @@ const express = require('express');
 const router = express.Router();
 
 const problemStore = require('../models/ProblemStore');
-const submissionStore = require('../models/SubmissionStore');
+const { submissionRepository, hintSessionRepository } = require('../db/repositories/dbRepositories');
+const independenceScoreService = require('../services/independenceScoreService');
+const { preprocessCompilerError } = require('../services/contextPreprocessor');
 const { runJava } = require('../compilers/javaRunner');
 const { runCpp } = require('../compilers/cppRunner');
 const { compareOutput } = require('../judge/outputComparer');
@@ -148,12 +150,17 @@ router.post('/run', async (req, res) => {
       timeLimitMs: problem.timeLimitMs || 2000
     });
 
+    const preprocessedError = execResult.compilerOutput
+      ? preprocessCompilerError(execResult.compilerOutput, normLang, { userCode: code })
+      : null;
+
     res.json({
       verdict: execResult.verdict,
       executionTimeMs: execResult.executionTimeMs,
       memoryUsedKb: execResult.memoryUsedKb,
       testCaseResults: execResult.testCaseResults,
-      compilerOutput: execResult.compilerOutput
+      compilerOutput: execResult.compilerOutput,
+      mappedErrors: preprocessedError ? preprocessedError.mappedErrors : []
     });
 
   } catch (error) {
@@ -208,8 +215,21 @@ router.post('/submit', async (req, res) => {
     const testsPassed = execResult.testCaseResults.filter(tc => tc.passed).length;
     const totalTests = secretCases.length;
 
-    // Save official submission record into SubmissionStore
-    const submissionRecord = submissionStore.saveSubmission({
+    // Fetch hint session state & compute Independence Score I(S)
+    const hintState = await hintSessionRepository.getOrCreate(userId, problem.slug);
+    const { aiTurnsUsed = 0, unresolvedCriticalAlerts = 0 } = req.body;
+    const scoreResult = independenceScoreService.calculate({
+      verdict: execResult.verdict,
+      testsPassed,
+      totalTests,
+      hintPenaltyPoints: hintState.penaltyPoints || 0,
+      hintTierUsed: hintState.currentTier || 0,
+      aiTurnsUsed,
+      unresolvedCriticalAlerts
+    });
+
+    // Save official submission record into PostgreSQL / SubmissionStore
+    const submissionRecord = await submissionRepository.saveSubmission({
       userId,
       problemId: problem.slug,
       problemSlug: problem.slug,
@@ -220,7 +240,9 @@ router.post('/submit', async (req, res) => {
       totalTests,
       runtime: execResult.executionTimeMs,
       memory: execResult.memoryUsedKb,
-      compilerOutput: execResult.compilerOutput
+      compilerOutput: execResult.compilerOutput,
+      independenceScore: scoreResult.independenceScore,
+      hintTierUsed: hintState.currentTier || 0
     });
 
     // Confidential response: hidden inputs & expected outputs are NOT exposed
@@ -239,6 +261,10 @@ router.post('/submit', async (req, res) => {
       executionTimeMs: submissionRecord.runtime,
       memory: submissionRecord.memory,
       memoryUsedKb: submissionRecord.memory,
+      independenceScore: scoreResult.independenceScore,
+      independenceGrade: scoreResult.grade,
+      independenceBreakdown: scoreResult.breakdown,
+      hintTierUsed: hintState.currentTier || 0,
       createdAt: submissionRecord.createdAt,
       submittedAt: submissionRecord.createdAt,
       compilerOutput: submissionRecord.compilerOutput
