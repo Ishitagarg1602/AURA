@@ -302,9 +302,9 @@ export default function CollaborativeWhiteboard({
           fontFamily: 'Inter, sans-serif',
           lineHeight: 1.3,
           backgroundColor: '#fef08a', // warm yellow
-          fill: '#1e293b',
-          stroke: '#fde047',
-          strokeWidth: 2,
+          fill: '#0f172a', // crisp dark slate text for high contrast
+          stroke: null,
+          strokeWidth: 0,
           padding: 12,
           rx: 8,
           ry: 8,

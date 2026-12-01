@@ -48,5 +48,15 @@
       "text": "Have you considered using a HashMap for complement lookups?",
       "timestamp": "2026-11-29T08:59:12.973Z"
     }
+  ],
+  "sess_1796138994925_6mteg": [
+    {
+      "messageId": "chat_1796138994936_fnt8j",
+      "sessionId": "sess_1796138994925_6mteg",
+      "senderId": "usr_alex_social",
+      "senderName": "Alex Rivera",
+      "text": "Have you considered using a HashMap for complement lookups?",
+      "timestamp": "2026-12-01T15:29:54.936Z"
+    }
   ]
 }
