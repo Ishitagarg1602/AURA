@@ -214,9 +214,23 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Node modules & temporary compilation workspace
+# Node modules, Vite cache & temporary compilation workspace
 node_modules/
+.vite/
+coverage/
 backend/temp/
+
+# Local environment overrides & OS artifacts
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Browser automation, screenshots & debug outputs
+screenshots/
+test-results/
+playwright-report/
 
 # Voice recordings & runtime uploads
 backend/uploads/voice/*.webm

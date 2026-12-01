@@ -6,6 +6,8 @@ import ScreenShareViewer from './ScreenShareViewer';
 import ChatGPTVoiceOrb from './ChatGPTVoiceOrb';
 import CollaborativeScratchpad from './CollaborativeScratchpad';
 import FriendChatPane from './FriendChatPane';
+import CollaborativeWhiteboard from '../whiteboard/CollaborativeWhiteboard';
+import WhiteboardModal from '../whiteboard/WhiteboardModal';
 import { useAuth, DEMO_ACCOUNTS } from '../../hooks/useAuth';
 import { soundEffects } from '../../utils/soundEffects';
 
@@ -58,9 +60,10 @@ export default function TalkWithFriendPane({
   const [pendingFriendId, setPendingFriendId] = useState(null);
   const [declineNotice, setDeclineNotice] = useState(null);
 
-  // Active Session Sub-tab: 'call' | 'voice' | 'screen'
+  // Active Session Sub-tab: 'call' | 'voice' | 'screen' | 'whiteboard' | 'scratchpad'
   const [activeTab, setActiveTab] = useState('call');
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [isWhiteboardModalOpen, setIsWhiteboardModalOpen] = useState(false);
 
   // Voice Messages History State
   const [voiceMessages, setVoiceMessages] = useState([]);
@@ -283,6 +286,7 @@ export default function TalkWithFriendPane({
           friendProfile={activeFriendProfile}
           problemSlug={problemSlug}
           onEndSession={() => endSession(activeSession.sessionId)}
+          onOpenWhiteboard={() => setIsWhiteboardModalOpen(true)}
         />
 
         {/* Persistent Live Broadcast Bar for Active Call or Screen Share */}
@@ -359,39 +363,45 @@ export default function TalkWithFriendPane({
           </div>
         )}
 
-        {/* Navigation Sub-Tabs: Live Voice Call (ChatGPT Orb), Text Chat, Dry-Run Board, Voice Notes, Screen Share */}
+        {/* Navigation Sub-Tabs: Live Voice Call, Text Chat, Whiteboard, Dry-Run, Voice Notes, Screen Share */}
         <div
           style={{
             display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '6px 8px',
             borderBottom: '1px solid var(--border-color)',
             backgroundColor: 'var(--bg-tertiary)',
-            overflowX: 'auto'
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            flexShrink: 0
           }}
         >
           {/* Sub-Tab 1: Live Voice Call (ChatGPT Orb) */}
           <button
             onClick={() => setActiveTab('call')}
+            title="Live Voice Call"
             style={{
-              flex: 1,
-              minWidth: '68px',
-              padding: '9px 0',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'call' ? '2px solid var(--accent-color)' : '2px solid transparent',
-              color: activeTab === 'call' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              padding: '5px 9px',
+              borderRadius: '6px',
+              background: activeTab === 'call' ? 'var(--bg-secondary)' : 'transparent',
+              border: activeTab === 'call' ? '1px solid var(--border-color)' : '1px solid transparent',
+              color: activeTab === 'call' ? 'var(--accent-color)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'call' ? 700 : 500,
               fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px'
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: activeTab === 'call' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
             </svg>
-            <span>Live Call</span>
+            <span>Call</span>
             {isCallActive && (
               <span
                 style={{
@@ -408,24 +418,25 @@ export default function TalkWithFriendPane({
           {/* Sub-Tab 2: Live Text Chat */}
           <button
             onClick={() => setActiveTab('chat')}
+            title="Live Text Chat"
             style={{
-              flex: 1,
-              minWidth: '68px',
-              padding: '9px 0',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'chat' ? '2px solid var(--accent-color)' : '2px solid transparent',
-              color: activeTab === 'chat' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              padding: '5px 9px',
+              borderRadius: '6px',
+              background: activeTab === 'chat' ? 'var(--bg-secondary)' : 'transparent',
+              border: activeTab === 'chat' ? '1px solid var(--border-color)' : '1px solid transparent',
+              color: activeTab === 'chat' ? 'var(--accent-color)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'chat' ? 700 : 500,
               fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px'
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: activeTab === 'chat' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
             <span>Chat</span>
@@ -446,65 +457,92 @@ export default function TalkWithFriendPane({
             )}
           </button>
 
-          {/* Sub-Tab 3: Dry-Run Scratchpad */}
+          {/* Sub-Tab 3: Collaborative Fabric.js Whiteboard */}
+          <button
+            onClick={() => setActiveTab('whiteboard')}
+            title="Collaborative Fabric.js Whiteboard"
+            style={{
+              padding: '5px 9px',
+              borderRadius: '6px',
+              background: activeTab === 'whiteboard' ? 'var(--bg-secondary)' : 'transparent',
+              border: activeTab === 'whiteboard' ? '1px solid var(--border-color)' : '1px solid transparent',
+              color: activeTab === 'whiteboard' ? 'var(--accent-color)' : 'var(--text-secondary)',
+              fontWeight: activeTab === 'whiteboard' ? 700 : 500,
+              fontSize: '0.74rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: activeTab === 'whiteboard' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
+            }}
+          >
+            <span>🎨</span>
+            <span>Board</span>
+          </button>
+
+          {/* Sub-Tab 4: Dry-Run Scratchpad */}
           <button
             onClick={() => setActiveTab('scratchpad')}
+            title="Collaborative Dry-Run Scratchpad"
             style={{
-              flex: 1,
-              minWidth: '78px',
-              padding: '9px 0',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'scratchpad' ? '2px solid var(--accent-color)' : '2px solid transparent',
-              color: activeTab === 'scratchpad' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              padding: '5px 9px',
+              borderRadius: '6px',
+              background: activeTab === 'scratchpad' ? 'var(--bg-secondary)' : 'transparent',
+              border: activeTab === 'scratchpad' ? '1px solid var(--border-color)' : '1px solid transparent',
+              color: activeTab === 'scratchpad' ? 'var(--accent-color)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'scratchpad' ? 700 : 500,
               fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px'
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: activeTab === 'scratchpad' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
             </svg>
             <span>Dry-Run</span>
           </button>
 
-          {/* Sub-Tab 4: Voice Notes */}
+          {/* Sub-Tab 5: Voice Notes */}
           <button
             onClick={() => setActiveTab('voice')}
+            title="Voice Messages & Notes"
             style={{
-              flex: 1,
-              minWidth: '75px',
-              padding: '9px 0',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'voice' ? '2px solid var(--accent-color)' : '2px solid transparent',
-              color: activeTab === 'voice' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              padding: '5px 9px',
+              borderRadius: '6px',
+              background: activeTab === 'voice' ? 'var(--bg-secondary)' : 'transparent',
+              border: activeTab === 'voice' ? '1px solid var(--border-color)' : '1px solid transparent',
+              color: activeTab === 'voice' ? 'var(--accent-color)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'voice' ? 700 : 500,
               fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px'
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: activeTab === 'voice' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" y1="19" x2="12" y2="23"/>
               <line x1="8" y1="23" x2="16" y2="23"/>
             </svg>
-            <span>Voice Notes</span>
+            <span>Voice</span>
             {voiceMessages.length > 0 && (
               <span
                 style={{
                   fontSize: '0.62rem',
-                  padding: '1px 4px',
+                  padding: '1px 5px',
                   backgroundColor: 'var(--accent-color)',
                   color: '#fff',
                   borderRadius: '10px',
@@ -516,27 +554,28 @@ export default function TalkWithFriendPane({
             )}
           </button>
 
-          {/* Sub-Tab 5: Screen Share */}
+          {/* Sub-Tab 6: Screen Share */}
           <button
             onClick={() => setActiveTab('screen')}
+            title="Screen Sharing"
             style={{
-              flex: 1,
-              minWidth: '75px',
-              padding: '9px 0',
-              background: 'transparent',
-              border: 'none',
-              borderBottom: activeTab === 'screen' ? '2px solid var(--accent-color)' : '2px solid transparent',
-              color: activeTab === 'screen' ? 'var(--text-primary)' : 'var(--text-secondary)',
+              padding: '5px 9px',
+              borderRadius: '6px',
+              background: activeTab === 'screen' ? 'var(--bg-secondary)' : 'transparent',
+              border: activeTab === 'screen' ? '1px solid var(--border-color)' : '1px solid transparent',
+              color: activeTab === 'screen' ? 'var(--accent-color)' : 'var(--text-secondary)',
               fontWeight: activeTab === 'screen' ? 700 : 500,
               fontSize: '0.74rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px'
+              gap: '4px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+              boxShadow: activeTab === 'screen' ? '0 1px 4px rgba(0,0,0,0.1)' : 'none'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
               <line x1="8" y1="21" x2="16" y2="21"/>
               <line x1="12" y1="17" x2="12" y2="21"/>
@@ -585,7 +624,22 @@ export default function TalkWithFriendPane({
           </div>
         )}
 
-        {/* Tab 3 Content: Collaborative Dry-Run Scratchpad */}
+        {/* Tab 3 Content: Collaborative Fabric.js Whiteboard */}
+        {activeTab === 'whiteboard' && (
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, padding: '6px' }}>
+            <CollaborativeWhiteboard
+              sessionId={activeSession.sessionId}
+              currentUserId={currentUserId}
+              currentUserName={user?.fullName || 'Collaborator'}
+              friendName={activeFriendProfile.fullName}
+              socketHook={socketHook}
+              isExpanded={false}
+              onToggleExpand={() => setIsWhiteboardModalOpen(true)}
+            />
+          </div>
+        )}
+
+        {/* Tab 4 Content: Collaborative Dry-Run Scratchpad */}
         {activeTab === 'scratchpad' && (
           <div style={{ flex: 1, padding: '14px', overflowY: 'auto' }}>
             <CollaborativeScratchpad
@@ -663,6 +717,17 @@ export default function TalkWithFriendPane({
             />
           </div>
         )}
+
+        {/* Spacious Collaborative Whiteboard Modal */}
+        <WhiteboardModal
+          isOpen={isWhiteboardModalOpen}
+          onClose={() => setIsWhiteboardModalOpen(false)}
+          sessionId={activeSession.sessionId}
+          currentUserId={currentUserId}
+          currentUserName={user?.fullName || 'Collaborator'}
+          friendName={activeFriendProfile.fullName}
+          socketHook={socketHook}
+        />
       </div>
     );
   }

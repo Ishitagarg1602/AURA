@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 
-export default function ActiveSessionHeader({ session, friendProfile, onEndSession, problemSlug }) {
+export default function ActiveSessionHeader({ session, friendProfile, onEndSession, problemSlug, onOpenWhiteboard }) {
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
@@ -80,6 +80,30 @@ export default function ActiveSessionHeader({ session, friendProfile, onEndSessi
 
       {/* Actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+        {onOpenWhiteboard && (
+          <button
+            onClick={onOpenWhiteboard}
+            aria-label="Open Collaborative Whiteboard"
+            title="Open Collaborative Whiteboard Modal"
+            style={{
+              padding: '5px 9px',
+              backgroundColor: 'rgba(99, 102, 241, 0.15)',
+              color: 'var(--accent-color)',
+              border: '1px solid var(--accent-color)',
+              borderRadius: '6px',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <span>🎨</span>
+            <span>Whiteboard</span>
+          </button>
+        )}
         {problemSlug && (
           <span
             style={{

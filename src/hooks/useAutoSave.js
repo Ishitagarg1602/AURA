@@ -137,12 +137,14 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
   let language;
   let code;
   let delay = 1000;
+  let enabled = true;
 
   if (typeof arg1 === 'object' && arg1 !== null) {
     problemSlug = arg1.problemSlug;
     language = arg1.language;
     code = arg1.code;
     if (arg1.delay !== undefined) delay = arg1.delay;
+    if (arg1.enabled !== undefined) enabled = arg1.enabled;
   } else {
     problemSlug = arg1;
     language = arg2;
@@ -182,7 +184,7 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
   }, [problemSlug, language]);
 
   useEffect(() => {
-    if (!problemSlug || !language || code === undefined || code === null) {
+    if (!enabled || !problemSlug || !language || code === undefined || code === null) {
       return;
     }
 

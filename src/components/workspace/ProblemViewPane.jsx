@@ -1,4 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
+import HighlightableText from '../highlighter/HighlightableText';
+import FloatingHighlightToolbar from '../highlighter/FloatingHighlightToolbar';
+import AnnotationNotePopover from '../highlighter/AnnotationNotePopover';
 
 function getDifficultyBadgeStyle(difficulty = '') {
   const diffUpper = difficulty.toUpperCase();
@@ -30,8 +33,31 @@ export default function ProblemViewPane({
   onSelectProblem = () => {},
   isLoading = false,
   error = null,
-  onRetry = () => {}
+  onRetry = () => {},
+  annotations = [],
+  onAddAnnotation = () => {},
+  onUpdateAnnotationNote = () => {},
+  onRemoveAnnotation = () => {}
 }) {
+  const [floatingToolbar, setFloatingToolbar] = useState(null);
+  const [activePopover, setActivePopover] = useState(null);
+
+  const handleSelectColor = (color) => {
+    if (!floatingToolbar) return;
+    onAddAnnotation({
+      targetType: 'problem',
+      section: floatingToolbar.section,
+      text: floatingToolbar.text,
+      startOffset: floatingToolbar.startOffset,
+      endOffset: floatingToolbar.endOffset,
+      color
+    });
+    setFloatingToolbar(null);
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch (e) {}
+  };
+
   return (
     <div style={{
       height: '100%',
@@ -39,7 +65,8 @@ export default function ProblemViewPane({
       flexDirection: 'column',
       backgroundColor: 'var(--bg-secondary)',
       borderRight: '1px solid var(--border-color)',
-      overflow: 'hidden'
+      overflow: 'hidden',
+      position: 'relative'
     }}>
       {/* Problem Selection Toolbar */}
       <div style={{
@@ -165,14 +192,19 @@ export default function ProblemViewPane({
 
             {/* Description */}
             <div>
-              <p style={{
+              <div style={{
                 fontSize: '0.9rem',
                 lineHeight: '1.6',
-                color: 'var(--text-primary)',
-                whiteSpace: 'pre-wrap'
+                color: 'var(--text-primary)'
               }}>
-                {problem.description}
-              </p>
+                <HighlightableText
+                  text={problem.description || ''}
+                  section="description"
+                  annotations={annotations}
+                  onOpenPopover={(ann, pos) => setActivePopover({ annotation: ann, position: pos })}
+                  onTriggerToolbar={(sel) => setFloatingToolbar(sel)}
+                />
+              </div>
             </div>
 
             {/* Input Format */}
@@ -181,9 +213,15 @@ export default function ProblemViewPane({
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                   Input Format
                 </h3>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
-                  {problem.inputFormat}
-                </p>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
+                  <HighlightableText
+                    text={problem.inputFormat}
+                    section="inputFormat"
+                    annotations={annotations}
+                    onOpenPopover={(ann, pos) => setActivePopover({ annotation: ann, position: pos })}
+                    onTriggerToolbar={(sel) => setFloatingToolbar(sel)}
+                  />
+                </div>
               </div>
             )}
 
@@ -193,9 +231,15 @@ export default function ProblemViewPane({
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                   Output Format
                 </h3>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
-                  {problem.outputFormat}
-                </p>
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
+                  <HighlightableText
+                    text={problem.outputFormat}
+                    section="outputFormat"
+                    annotations={annotations}
+                    onOpenPopover={(ann, pos) => setActivePopover({ annotation: ann, position: pos })}
+                    onTriggerToolbar={(sel) => setFloatingToolbar(sel)}
+                  />
+                </div>
               </div>
             )}
 
@@ -205,18 +249,23 @@ export default function ProblemViewPane({
                 <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                   Constraints
                 </h3>
-                <pre style={{
+                <div style={{
                   backgroundColor: 'var(--bg-primary)',
                   padding: '10px 14px',
                   borderRadius: '6px',
                   border: '1px solid var(--border-color)',
                   fontSize: '0.8rem',
                   fontFamily: 'monospace',
-                  color: 'var(--text-primary)',
-                  whiteSpace: 'pre-wrap'
+                  color: 'var(--text-primary)'
                 }}>
-                  {problem.constraints}
-                </pre>
+                  <HighlightableText
+                    text={problem.constraints}
+                    section="constraints"
+                    annotations={annotations}
+                    onOpenPopover={(ann, pos) => setActivePopover({ annotation: ann, position: pos })}
+                    onTriggerToolbar={(sel) => setFloatingToolbar(sel)}
+                  />
+                </div>
               </div>
             )}
 
@@ -292,6 +341,32 @@ export default function ProblemViewPane({
           </div>
         )}
       </div>
+
+      {/* Floating Highlight Toolbar */}
+      {floatingToolbar && (
+        <FloatingHighlightToolbar
+          position={floatingToolbar.position}
+          onSelectColor={handleSelectColor}
+          onClose={() => setFloatingToolbar(null)}
+        />
+      )}
+
+      {/* Annotation Note Popover */}
+      {activePopover && (
+        <AnnotationNotePopover
+          annotation={activePopover.annotation}
+          position={activePopover.position}
+          onSaveNote={(id, note) => {
+            onUpdateAnnotationNote(id, note);
+            setActivePopover(null);
+          }}
+          onRemove={(id) => {
+            onRemoveAnnotation(id);
+            setActivePopover(null);
+          }}
+          onClose={() => setActivePopover(null)}
+        />
+      )}
     </div>
   );
 }

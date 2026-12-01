@@ -11,7 +11,9 @@ export default function AuraMainPanel({
   code,
   executionState,
   socketHook,
-  webRtcHook
+  webRtcHook,
+  width = 420,
+  onAiTurnUsed = () => {}
 }) {
   const [activeTab, setActiveTab] = useState('ai'); // 'ai' | 'friend'
 
@@ -19,11 +21,13 @@ export default function AuraMainPanel({
 
   if (!isOpen) return null;
 
+  const panelWidth = typeof width === 'number' ? `${width}px` : (width || '420px');
+
   return (
     <aside
       aria-label="AURA Assistant and Collaboration Panel"
       style={{
-        width: '420px',
+        width: panelWidth,
         maxWidth: '100%',
         height: '100%',
         backgroundColor: 'var(--bg-secondary)',
@@ -199,6 +203,7 @@ export default function AuraMainPanel({
             language={language}
             code={code}
             executionState={executionState}
+            onAiTurnUsed={onAiTurnUsed}
           />
         ) : (
           <TalkWithFriendPane

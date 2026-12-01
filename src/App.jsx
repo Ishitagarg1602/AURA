@@ -10,9 +10,18 @@ import { useSocket } from './hooks/useSocket';
 import { useWebRTC } from './hooks/useWebRTC';
 import { useExecution } from './hooks/useExecution';
 import { useAutoSave, getInitialCode, saveDraftLocally } from './hooks/useAutoSave';
+import { useProactiveAlerts } from './hooks/useProactiveAlerts';
+import { useHighlighter } from './hooks/useHighlighter';
+import VisualizerModal from './components/visualizer/VisualizerModal';
+import DashboardView from './components/dashboard/DashboardView';
+import LeaderboardView from './components/leaderboard/LeaderboardView';
+import AdminProblemManagerView from './components/admin/AdminProblemManagerView';
 
 function MainCodingWorkspace() {
   const { user } = useAuth();
+
+  // Top-Level Navigation View: 'workspace' | 'dashboard' | 'leaderboard' | 'admin'
+  const [currentView, setCurrentView] = useState('workspace');
 
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('aura-theme') || 'dark';
@@ -55,6 +64,9 @@ function MainCodingWorkspace() {
   // Submission History Modal State
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
+  // Graphical Learning UI Visualizer Modal State
+  const [isVisualizerOpen, setIsVisualizerOpen] = useState(false);
+
   // Real-Time Socket Connection (Person 2 Engine)
   const socketHook = useSocket({
     userId: user?.userId || 'usr_saanvi',
@@ -69,12 +81,34 @@ function MainCodingWorkspace() {
     userId: user?.userId || 'usr_saanvi'
   });
 
-  // Auto-Save Hook (1000ms debounce)
+  // Auto-Save Hook (1000ms debounce, disabled during active collaboration to protect personal draft)
   const { autoSaveStatus, saveNow } = useAutoSave({
     problemSlug: selectedSlug,
     language,
     code,
-    delay: 1000
+    delay: 1000,
+    enabled: !socketHook.activeSession?.sessionId
+  });
+
+  // Track Socratic AI interaction turns
+  const [aiTurnsUsed, setAiTurnsUsed] = useState(0);
+
+  // Proactive Socratic Alerts Hook (Debounced AST + Socket.io)
+  const { alerts, unresolvedCriticalAlerts, dismissAlert } = useProactiveAlerts({
+    problemSlug: selectedSlug,
+    language,
+    code,
+    socket: socketHook.socket
+  });
+
+  // Highlighter Pen Hook (Milestone 5)
+  const highlighterHook = useHighlighter({
+    problemSlug: selectedSlug,
+    language,
+    sessionId: socketHook.activeSession?.sessionId,
+    userId: user?.userId || 'usr_saanvi',
+    username: user?.fullName || 'Saanvi Gupta',
+    socketHook
   });
 
   // Theme Sync
@@ -241,7 +275,10 @@ function MainCodingWorkspace() {
   const handleSubmitCode = () => {
     if (!selectedSlug || isRunning || isSubmitting) return;
     saveNow();
-    submitCode(selectedSlug, language, code);
+    submitCode(selectedSlug, language, code, {
+      aiTurnsUsed,
+      unresolvedCriticalAlerts
+    });
   };
 
   // 5. Restore Code Handler from Submission History
@@ -260,7 +297,7 @@ function MainCodingWorkspace() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       <HeaderNavbar
         autoSaveStatus={autoSaveStatus}
         theme={theme}
@@ -270,35 +307,96 @@ function MainCodingWorkspace() {
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         isSocketConnected={socketHook.isConnected}
         hasActiveSession={!!socketHook.activeSession}
+        onOpenVisualizer={() => setIsVisualizerOpen(true)}
+        currentView={currentView}
+        onChangeView={(view) => {
+          setCurrentView(view);
+          if (view === 'workspace') {
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+          }
+        }}
+        isAdminAuthorized={user?.role === 'Lead Architect' || user?.isAdmin || !user || user?.role?.includes('Admin')}
       />
-      <WorkspaceLayout
-        problem={problem}
-        problems={problems}
-        selectedSlug={selectedSlug}
-        onSelectProblem={handleSelectProblem}
-        isLoadingProblem={isLoadingProblems || isLoadingDetails}
-        problemError={problemError}
-        onRetryProblem={handleRetryProblem}
-        language={language}
-        onLanguageChange={handleLanguageChange}
-        code={code}
-        onCodeChange={handleCodeChange}
-        executionState={executionState}
-        isRunning={isRunning}
-        isSubmitting={isSubmitting}
-        onRun={handleRunCode}
-        onSubmit={handleSubmitCode}
-        onOpenHistory={() => setIsHistoryOpen(true)}
-        theme={theme}
-        // AURA Integration Props
-        isAuraOpen={isAuraOpen}
-        onToggleAura={() => setIsAuraOpen((prev) => !prev)}
-        socketHook={socketHook}
-        webRtcHook={webRtcHook}
-        incomingSessionRequest={incomingSessionRequest}
-        onAcceptSessionRequest={handleAcceptSessionRequest}
-        onDeclineSessionRequest={handleDeclineSessionRequest}
-      />
+
+      {/* 1. Main Workspace: Preserved in DOM via display toggle so Monaco, Yjs, WebRTC, AI stay alive */}
+      <div
+        style={{
+          flex: 1,
+          display: currentView === 'workspace' ? 'flex' : 'none',
+          flexDirection: 'column',
+          height: 'calc(100vh - 48px)',
+          overflow: 'hidden'
+        }}
+      >
+        <WorkspaceLayout
+          problem={problem}
+          problems={problems}
+          selectedSlug={selectedSlug}
+          onSelectProblem={handleSelectProblem}
+          isLoadingProblem={isLoadingProblems || isLoadingDetails}
+          problemError={problemError}
+          onRetryProblem={handleRetryProblem}
+          language={language}
+          onLanguageChange={handleLanguageChange}
+          code={code}
+          onCodeChange={handleCodeChange}
+          executionState={executionState}
+          isRunning={isRunning}
+          isSubmitting={isSubmitting}
+          onRun={handleRunCode}
+          onSubmit={handleSubmitCode}
+          onOpenHistory={() => setIsHistoryOpen(true)}
+          theme={theme}
+          // AURA Integration Props
+          isAuraOpen={isAuraOpen}
+          onToggleAura={() => setIsAuraOpen((prev) => !prev)}
+          socketHook={socketHook}
+          webRtcHook={webRtcHook}
+          incomingSessionRequest={incomingSessionRequest}
+          onAcceptSessionRequest={handleAcceptSessionRequest}
+          onDeclineSessionRequest={handleDeclineSessionRequest}
+          alerts={alerts}
+          onDismissAlert={dismissAlert}
+          onAiTurnUsed={setAiTurnsUsed}
+          onOpenVisualizer={() => setIsVisualizerOpen(true)}
+          highlighterHook={highlighterHook}
+          user={user}
+        />
+      </div>
+
+      {/* 2. Dashboard View */}
+      {currentView === 'dashboard' && (
+        <DashboardView
+          user={user}
+          onNavigateToWorkspace={() => {
+            setCurrentView('workspace');
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+          }}
+          selectedSlug={selectedSlug}
+        />
+      )}
+
+      {/* 3. Leaderboard View */}
+      {currentView === 'leaderboard' && (
+        <LeaderboardView
+          user={user}
+          onNavigateToWorkspace={() => {
+            setCurrentView('workspace');
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+          }}
+        />
+      )}
+
+      {/* 4. Admin Problem Manager View */}
+      {currentView === 'admin' && (
+        <AdminProblemManagerView
+          user={user}
+          onNavigateToWorkspace={() => {
+            setCurrentView('workspace');
+            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+          }}
+        />
+      )}
       <SubmissionHistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
@@ -319,6 +417,10 @@ function MainCodingWorkspace() {
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
+      />
+      <VisualizerModal
+        isOpen={isVisualizerOpen}
+        onClose={() => setIsVisualizerOpen(false)}
       />
     </div>
   );

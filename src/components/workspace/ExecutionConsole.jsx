@@ -23,7 +23,11 @@ export default function ExecutionConsole({
     testsPassed: fallbackPassed,
     submittedAt,
     testCaseResults = [],
-    compilerOutput
+    compilerOutput,
+    independenceScore,
+    independenceGrade,
+    independenceBreakdown,
+    hintTierUsed
   } = executionState || {};
 
   const executionTimeMs = rawRuntime !== undefined ? rawRuntime : (fallbackRuntime !== undefined ? fallbackRuntime : 0);
@@ -231,6 +235,82 @@ export default function ExecutionConsole({
                 {verdict === 'TIME_LIMIT_EXCEEDED' && 'The submitted code exceeded the CPU execution time limit (2.0s) on secret test cases.'}
                 {verdict === 'RUNTIME_ERROR' && 'A runtime exception or non-zero process exit occurred during evaluation.'}
               </div>
+
+              {/* Official Independence Score Card I(S) */}
+              {independenceScore !== undefined && (
+                <div style={{
+                  padding: '14px 16px',
+                  borderRadius: '10px',
+                  backgroundColor: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  background: 'linear-gradient(180deg, rgba(99, 102, 241, 0.08) 0%, rgba(19, 20, 28, 0.4) 100%)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '1.2rem' }}>🏆</span>
+                      <div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Independence Score: <span style={{ color: 'var(--accent-color)', fontSize: '1.05rem', fontWeight: 800 }}>{independenceScore} / 100</span>
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          Quantifies autonomous problem-solving performance across hint, chat, and alert usage.
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Grade Badge */}
+                    <span style={{
+                      padding: '4px 12px',
+                      borderRadius: '20px',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      backgroundColor: independenceScore >= 90 ? 'rgba(16, 185, 129, 0.15)' : (independenceScore >= 75 ? 'rgba(59, 130, 246, 0.15)' : 'rgba(245, 158, 11, 0.15)'),
+                      color: independenceScore >= 90 ? '#34d399' : (independenceScore >= 75 ? '#60a5fa' : '#fbbf24'),
+                      border: `1px solid ${independenceScore >= 90 ? 'rgba(16, 185, 129, 0.3)' : (independenceScore >= 75 ? 'rgba(59, 130, 246, 0.3)' : 'rgba(245, 158, 11, 0.3)')}`
+                    }}>
+                      {independenceGrade || (independenceScore >= 90 ? 'Autonomous Master' : (independenceScore >= 75 ? 'Guided Explorer' : 'Scaffolded Learner'))}
+                    </span>
+                  </div>
+
+                  {/* Score Breakdown Pills */}
+                  {independenceBreakdown && (
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                      gap: '8px',
+                      paddingTop: '8px',
+                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                      fontSize: '0.75rem'
+                    }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Base Score</span>
+                        <strong style={{ color: 'var(--text-primary)' }}>{independenceBreakdown.baseScore || 100} pts</strong>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Hint Ladder Penalty</span>
+                        <strong style={{ color: independenceBreakdown.hintPenalty > 0 ? '#f87171' : 'var(--text-secondary)' }}>
+                          {independenceBreakdown.hintPenalty > 0 ? `-${independenceBreakdown.hintPenalty} pts` : '0 pts'}
+                        </strong>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>AI Socratic Turns</span>
+                        <strong style={{ color: independenceBreakdown.aiTurnPenalty > 0 ? '#f87171' : 'var(--text-secondary)' }}>
+                          {independenceBreakdown.aiTurnPenalty > 0 ? `-${independenceBreakdown.aiTurnPenalty} pts` : '0 pts'}
+                        </strong>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Unresolved Alerts</span>
+                        <strong style={{ color: independenceBreakdown.alertPenalty > 0 ? '#f87171' : 'var(--text-secondary)' }}>
+                          {independenceBreakdown.alertPenalty > 0 ? `-${independenceBreakdown.alertPenalty} pts` : '0 pts'}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Compiler diagnostic if present */}
               {compilerOutput && compilerOutput.trim().length > 0 && (

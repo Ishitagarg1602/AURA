@@ -244,6 +244,153 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     return () => socketRef.current?.off('screenshare:frame_received', handler);
   }, []);
 
+  /**
+   * Whiteboard Collaborative Socket Emitters
+   */
+  const sendWhiteboardStroke = useCallback((sessionId, strokeData, callback) => {
+    if (!socketRef.current || !sessionId || !strokeData) return;
+    socketRef.current.emit('whiteboard:draw_stroke', {
+      sessionId,
+      strokeData,
+      senderId: userId,
+      senderName: username
+    }, callback);
+  }, [userId, username]);
+
+  const sendWhiteboardModify = useCallback((sessionId, objectId, changes, callback) => {
+    if (!socketRef.current || !sessionId || !objectId || !changes) return;
+    socketRef.current.emit('whiteboard:modify_object', {
+      sessionId,
+      objectId,
+      changes,
+      senderId: userId
+    }, callback);
+  }, [userId]);
+
+  const sendWhiteboardDelete = useCallback((sessionId, objectId, callback) => {
+    if (!socketRef.current || !sessionId || !objectId) return;
+    socketRef.current.emit('whiteboard:delete_object', {
+      sessionId,
+      objectId,
+      senderId: userId
+    }, callback);
+  }, [userId]);
+
+  const sendWhiteboardClear = useCallback((sessionId, callback) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('whiteboard:clear', {
+      sessionId,
+      senderId: userId,
+      senderName: username
+    }, callback);
+  }, [userId, username]);
+
+  const sendWhiteboardUndoRedo = useCallback((sessionId, fullCanvasState, callback) => {
+    if (!socketRef.current || !sessionId || !Array.isArray(fullCanvasState)) return;
+    socketRef.current.emit('whiteboard:undo_redo', {
+      sessionId,
+      fullCanvasState,
+      senderId: userId
+    }, callback);
+  }, [userId]);
+
+  const fetchWhiteboardState = useCallback((sessionId, callback) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('whiteboard:get_state', { sessionId }, callback);
+  }, []);
+
+  /**
+   * Whiteboard Event Listeners
+   */
+  const onWhiteboardStrokeReceived = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('whiteboard:stroke_received', handler);
+    return () => socketRef.current?.off('whiteboard:stroke_received', handler);
+  }, []);
+
+  const onWhiteboardObjectModified = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('whiteboard:object_modified', handler);
+    return () => socketRef.current?.off('whiteboard:object_modified', handler);
+  }, []);
+
+  const onWhiteboardObjectDeleted = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('whiteboard:object_deleted', handler);
+    return () => socketRef.current?.off('whiteboard:object_deleted', handler);
+  }, []);
+
+  const onWhiteboardCleared = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('whiteboard:cleared', handler);
+    return () => socketRef.current?.off('whiteboard:cleared', handler);
+  }, []);
+
+  const onWhiteboardStateUpdated = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('whiteboard:state_updated', handler);
+    return () => socketRef.current?.off('whiteboard:state_updated', handler);
+  }, []);
+
+  const onWhiteboardStateLoaded = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('whiteboard:state_loaded', handler);
+    return () => socketRef.current?.off('whiteboard:state_loaded', handler);
+  }, []);
+
+  /**
+   * Highlighter Pen Socket Emitters
+   */
+  const sendAddAnnotation = useCallback((sessionId, problemSlug, annotation, callback) => {
+    if (!socketRef.current || !sessionId || !annotation) return;
+    socketRef.current.emit('highlighter:add_annotation', {
+      sessionId,
+      problemSlug: problemSlug || 'default',
+      annotation,
+      senderId: userId,
+      senderName: username
+    }, callback);
+  }, [userId, username]);
+
+  const sendRemoveAnnotation = useCallback((sessionId, problemSlug, annotationId, callback) => {
+    if (!socketRef.current || !sessionId || !annotationId) return;
+    socketRef.current.emit('highlighter:remove_annotation', {
+      sessionId,
+      problemSlug: problemSlug || 'default',
+      annotationId,
+      senderId: userId
+    }, callback);
+  }, [userId]);
+
+  const fetchAnnotations = useCallback((sessionId, problemSlug, callback) => {
+    if (!socketRef.current || !sessionId) return;
+    socketRef.current.emit('highlighter:get_annotations', {
+      sessionId,
+      problemSlug: problemSlug || 'default'
+    }, callback);
+  }, []);
+
+  /**
+   * Highlighter Pen Event Listeners
+   */
+  const onAnnotationSynced = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('highlighter:sync_annotation', handler);
+    return () => socketRef.current?.off('highlighter:sync_annotation', handler);
+  }, []);
+
+  const onAnnotationRemoved = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('highlighter:annotation_removed', handler);
+    return () => socketRef.current?.off('highlighter:annotation_removed', handler);
+  }, []);
+
+  const onAnnotationsLoaded = useCallback((handler) => {
+    if (!socketRef.current) return () => {};
+    socketRef.current.on('highlighter:annotations_loaded', handler);
+    return () => socketRef.current?.off('highlighter:annotations_loaded', handler);
+  }, []);
+
   return {
     socket: socketRef.current,
     isConnected,
@@ -260,6 +407,15 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     sendJointAiHint,
     sendChatMessage,
     sendScreenFrame,
+    sendWhiteboardStroke,
+    sendWhiteboardModify,
+    sendWhiteboardDelete,
+    sendWhiteboardClear,
+    sendWhiteboardUndoRedo,
+    fetchWhiteboardState,
+    sendAddAnnotation,
+    sendRemoveAnnotation,
+    fetchAnnotations,
     onIncomingRequest,
     onSessionStarted,
     onSessionDeclined,
@@ -270,7 +426,17 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     onScratchpadReceived,
     onJointAiHintReceived,
     onChatReceived,
-    onScreenFrameReceived
+    onScreenFrameReceived,
+    onWhiteboardStrokeReceived,
+    onWhiteboardObjectModified,
+    onWhiteboardObjectDeleted,
+    onWhiteboardCleared,
+    onWhiteboardStateUpdated,
+    onWhiteboardStateLoaded,
+    onAnnotationSynced,
+    onAnnotationRemoved,
+    onAnnotationsLoaded
   };
 }
+
 

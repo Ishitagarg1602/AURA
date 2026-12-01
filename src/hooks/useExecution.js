@@ -42,6 +42,7 @@ export function useExecution() {
 
       const runResult = {
         ...data,
+        executionCode: code,
         type: 'run'
       };
       setExecutionState(runResult);
@@ -70,7 +71,7 @@ export function useExecution() {
    * @param {'JAVA' | 'CPP'} language 
    * @param {string} code 
    */
-  const submitCode = useCallback(async (problemSlug, language, code) => {
+  const submitCode = useCallback(async (problemSlug, language, code, options = {}) => {
     if (isSubmitting || isRunning) return;
     setIsSubmitting(true);
     setExecutionError(null);
@@ -84,7 +85,9 @@ export function useExecution() {
         body: JSON.stringify({
           problemSlug,
           language,
-          code
+          code,
+          aiTurnsUsed: options.aiTurnsUsed || 0,
+          unresolvedCriticalAlerts: options.unresolvedCriticalAlerts || 0
         })
       });
 
@@ -96,6 +99,7 @@ export function useExecution() {
 
       const submitResult = {
         ...data,
+        executionCode: code,
         type: 'submit'
       };
       setExecutionState(submitResult);
