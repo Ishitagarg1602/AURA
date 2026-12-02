@@ -20,6 +20,8 @@ export default function AiVoicePane({
 
   const wsRef = useRef(null);
   const wakeRecRef = useRef(null);
+  const wakeActiveRef = useRef(false);
+  const [wakeArmed, setWakeArmed] = useState(false);
   const streamRef = useRef(null);
   const audioCtxRef = useRef(null);
   const analyserRef = useRef(null);
@@ -379,7 +381,9 @@ export default function AiVoicePane({
       }
     };
     wakeRecRef.current = rec;
-    try { rec.start(); } catch {}
+    rec.onstart = () => { wakeActiveRef.current = true; setWakeArmed(true); };
+    rec.onerror = () => { wakeActiveRef.current = false; setWakeArmed(false); };
+    try { rec.start(); } catch { wakeActiveRef.current = false; setWakeArmed(false); }
     setVoiceState('standby');
   }, [startLiveVadCall]);
 
@@ -407,7 +411,7 @@ export default function AiVoicePane({
   useEffect(() => {
     startWakeStandby();
     const unlockOnce = () => {
-      if (!isCallLiveRef.current && !wakeRecRef.current) startWakeStandby();
+      if (!isCallLiveRef.current && !wakeActiveRef.current) startWakeStandby();
       window.removeEventListener('pointerdown', unlockOnce);
     };
     window.addEventListener('pointerdown', unlockOnce);
@@ -490,6 +494,11 @@ export default function AiVoicePane({
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center', width: '100%', maxWidth: '340px' }}>
+        {!isCallLive && !wakeArmed && (
+          <button onClick={startWakeStandby} style={{ padding: '7px 14px', fontSize: '0.76rem', fontWeight: 700, backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: '20px', cursor: 'pointer' }}>
+            🎙️ Arm Mic ("Hi AURA")
+          </button>
+        )}
         {isCallLive && (
           <>
             <button onClick={() => interruptAiSpeech(true)} style={{ padding: '7px 12px', fontSize: '0.76rem', fontWeight: 600, backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '20px', cursor: 'pointer' }}>
