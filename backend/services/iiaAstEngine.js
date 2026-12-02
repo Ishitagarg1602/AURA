@@ -211,6 +211,19 @@ class IIAAstEngine {
       });
     }
 
+    // Plan mentions Stack / Queue / Heap, but none detected
+    if (
+      (plan.includes('stack') || plan.includes('queue') || plan.includes('heap') || plan.includes('priority_queue')) &&
+      !metrics.dataStructuresDetected.some(ds => /stack|queue|deque|heap/i.test(ds))
+    ) {
+      mismatches.push({
+        type: 'DATA_STRUCTURE_MISMATCH',
+        severity: 'medium',
+        message: 'Your stated plan mentions a Stack/Queue/Heap, but none is declared in your code yet.',
+        lineNumber: 1
+      });
+    }
+
     // Plan mentions HashMap/Set, but none detected
     if (
       (plan.includes('hashmap') || plan.includes('hash map') || plan.includes('unordered_map') || plan.includes('hashset')) &&

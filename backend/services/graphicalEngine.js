@@ -310,37 +310,16 @@ class GraphicalEngine {
   }
 
   async _tryAiVisualTree(query) {
-    const key = aiService.getGroqKey();
+    const key = aiService.getGeminiKey();
     if (!key) return null;
 
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${key}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'llama-3.1-8b-instant',
-          temperature: 0.1,
-          max_tokens: 700,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content: 'Output ONLY valid JSON with keys: algorithm (string), type ("graph"|"tree"|"array_pointer"), nodes (array of {id, label, state}), edges (array of {id, from, to, state}), steps (array of {stepIndex, description, activeNodes}). Keep under 6 nodes and 5 steps.'
-            },
-            {
-              role: 'user',
-              content: `Generate a deterministic step-by-step visual state tree for: ${query}`
-            }
-          ]
-        })
-      });
-
-      const data = await res.json();
-      const raw = data?.choices?.[0]?.message?.content;
-      if (!raw) return null;
+      const { GoogleGenerativeAI } = require('@google/generative-ai');
+      const genAI = new GoogleGenerativeAI(key);
+      const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
+      const prompt = `Output ONLY valid JSON (no markdown) with keys: algorithm (string), type ("graph"|"tree"|"array_pointer"), nodes (array of {id, label, state}), edges (array of {id, from, to, state}), steps (array of {stepIndex, description, activeNodes}). Keep under 6 nodes and 5 steps. Query: ${query}`;
+      const result = await model.generateContent(prompt);
+      const raw = result.response.text().replace(/```json|```/g, '').trim();
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.nodes) && Array.isArray(parsed.steps)) {
         return {

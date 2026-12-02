@@ -20,6 +20,7 @@ const leaderboardRoutes = require('./routes/leaderboardRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const { initSocketServer } = require('./sockets/socketServer');
 const { initYjsServer } = require('./sockets/yjsServer');
+const { initLiveVoiceServer } = require('./sockets/liveVoiceCallServer');
 const { createRateLimiter } = require('./middleware/rateLimiter');
 const dbPool = require('./db/pool');
 const redisClient = require('./cache/redisClient');
@@ -62,6 +63,9 @@ const io = initSocketServer(server);
 
 // Initialize Yjs Multi-Cursor CRDT WebSocket Engine
 const yjsWss = initYjsServer(server);
+
+// Initialize AURA Full-Duplex Live Voice Call WebSocket Engine
+const liveVoiceWss = initLiveVoiceServer(server);
 
 // Serve compiled React production frontend build (dist folder) for seamless Localhost & Tunnel deployment
 const fs = require('fs');
@@ -125,5 +129,5 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, io, yjsWss };
+module.exports = { app, server, io, yjsWss, liveVoiceWss };
 

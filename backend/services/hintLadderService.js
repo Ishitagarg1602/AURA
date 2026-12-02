@@ -1,5 +1,7 @@
 const { hintSessionRepository } = require('../db/repositories/dbRepositories');
 const problemStore = require('../models/ProblemStore');
+const aiService = require('./aiService');
+const auraCognitiveEngine = require('./auraCognitiveEngine');
 
 const HINT_TIERS = [
   { tier: 1, name: 'Problem Reframing & Invariant', penalty: 5 },
@@ -81,7 +83,7 @@ class HintLadderService {
       tags: ['Algorithms']
     };
 
-    const hintText = this._generateTierHint(expectedNext, problem, language, code);
+    const hintText = await this._generateTierHint(expectedNext, problem, language, code);
 
     const hintEntry = {
       tier: expectedNext,
@@ -114,21 +116,36 @@ class HintLadderService {
     return hintSessionRepository.resetState(userId, problemSlug);
   }
 
-  _generateTierHint(tier, problem, language, code) {
+  async _generateTierHint(tier, problem, language, code) {
     const title = problem.title || 'this problem';
     const tags = Array.isArray(problem.tags) && problem.tags.length > 0 ? problem.tags.join(', ') : 'Core DSA';
+    const tierMeta = HINT_TIERS.find(t => t.tier === tier);
+
+    const geminiKey = aiService.getGeminiKey();
+    if (geminiKey) {
+      try {
+        const res = await auraCognitiveEngine.callGemini({
+          apiKey: geminiKey,
+          systemPrompt: `You are AURA's Progressive 5-Tier Hint Ladder. Generate ONLY Tier ${tier} (${tierMeta.name}) for "${title}" in ${language}. Keep it to 2-3 crisp sentences. Do NOT give full code.`,
+          userPrompt: `Problem: ${title}\nTags: ${tags}\nUser Code:\n${(code || '').slice(0, 1200)}`
+        });
+        if (res && res.text) return res.text.trim();
+      } catch {
+        // Fallback to deterministic hint below
+      }
+    }
 
     switch (tier) {
       case 1:
-        return `**Tier 1 — Reframing (${title}):** Restate what each element or state represents. What invariant must remain true after processing index \`i\`?`;
+        return `**Tier 1 — Reframing (${title}):** Restate what each element or state represents. What invariant must remain true after processing each step?`;
       case 2:
-        return `**Tier 2 — Data Structure (${tags}):** Consider which structure gives $O(1)$ lookup or monotonic ordering here (e.g., HashMap/HashSet, Stack, or Two Pointers) instead of scanning repeatedly.`;
+        return `**Tier 2 — Data Structure (${tags}):** Consider which structure fits the access pattern here (e.g., HashMap/HashSet, Stack, Queue, Heap, or Two Pointers) without extra scans.`;
       case 3:
-        return `**Tier 3 — Algorithmic Blueprint:** Separate your logic into: (1) Base/empty input guard, (2) Single-pass state update & lookup, (3) Edge-case handling for duplicates or negative values in **${language}**.`;
+        return `**Tier 3 — Algorithmic Blueprint:** Separate your logic into: (1) Base/empty input guard, (2) Core loop or recursive transition, (3) Edge-case handling in **${language}**.`;
       case 4:
-        return `**Tier 4 — Complexity Bottleneck:** If you currently have nested loops ($O(N^2)$), ask what the inner loop is recomputing—can you pre-store or index that value in a single pass for $O(N)$?`;
+        return `**Tier 4 — Complexity Bottleneck:** Check whether any inner loop or repeated recomputation can be eliminated using a state table, pointer, or monotonic structure.`;
       case 5:
-        return `**Tier 5 — Pseudocode Skeleton:**\n1. Initialize lookup/state container.\n2. Loop \`i\` from \`0\` to \`n - 1\`:\n   - Compute required complement/transition from \`arr[i]\`.\n   - If present in container, return/update result.\n   - Record current state in container.\n3. Return fallback if no match found.`;
+        return `**Tier 5 — Pseudocode Skeleton:**\n1. Handle base/empty cases.\n2. Initialize your chosen data structure or pointers.\n3. Iterate/recurse updating state while checking invalid transitions.\n4. Return the final aggregated result.`;
       default:
         return `Focus on breaking **${title}** into smaller subproblems.`;
     }

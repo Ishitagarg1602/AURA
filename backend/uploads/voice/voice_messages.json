@@ -206,5 +206,18 @@
     "sizeBytes": 69,
     "durationSec": 4,
     "createdAt": "2026-12-01T15:29:54.940Z"
+  },
+  {
+    "messageId": "msg_1796211560296_ccd24d17",
+    "sessionId": "sess_1796211560292_g4eis",
+    "senderId": "usr_alex_social",
+    "senderName": "Alex Rivera",
+    "receiverId": "",
+    "filename": "msg_1796211560296_ccd24d17.webm",
+    "audioUrl": "/api/voice/audio/msg_1796211560296_ccd24d17.webm",
+    "mimeType": "audio/webm",
+    "sizeBytes": 69,
+    "durationSec": 4,
+    "createdAt": "2026-12-02T11:39:20.297Z"
   }
 ]

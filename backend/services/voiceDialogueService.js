@@ -1,108 +1,148 @@
-const { execFile } = require('child_process');
-const fs = require('fs');
+const { spawn } = require('child_process');
 const path = require('path');
-const os = require('os');
 const crypto = require('crypto');
 const aiService = require('./aiService');
+const auraCognitiveEngine = require('./auraCognitiveEngine');
+
+const UNIFIED_VOICE = 'hi-IN-SwaraNeural';
+
+function sanitizeForSpeech(text = '') {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, 'code block omitted')
+    .replace(/\$([A-Za-z0-9^()\\+\-*/\s]+)\$/g, (_, expr) => expr.replace(/O\(([^)]+)\)/gi, 'O of $1').replace(/\^2/g, ' squared'))
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*_#>~|[\]{}]/g, ' ')
+    .replace(/[—–]/g, ', ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 900)
+    .trim();
+}
 
 class VoiceDialogueService {
-  /**
-   * Transcribes audio buffer using Groq Whisper API (whisper-large-v3-turbo)
-   * or OpenAI Whisper API if configured.
-   */
-  async transcribeAudio({ buffer, filename = 'audio.webm', mimeType = 'audio/webm', language = 'en' }) {
+  constructor() {
+    this.worker = null;
+    this.pending = new Map();
+    this.stdoutBuf = '';
+  }
+
+  _ensureWorker() {
+    if (this.worker && !this.worker.killed) return this.worker;
+
+    const workerPath = path.join(__dirname, 'edge_tts_worker.py');
+    const proc = spawn('python', [workerPath], { stdio: ['pipe', 'pipe', 'ignore'] });
+    // Allow Node test processes to exit cleanly without hanging on the worker
+    proc.unref();
+    proc.stdout.unref();
+    proc.stdin.unref();
+
+    proc.stdout.on('data', (chunk) => {
+      this.stdoutBuf += chunk.toString('utf8');
+      const lines = this.stdoutBuf.split('\n');
+      this.stdoutBuf = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const msg = JSON.parse(trimmed);
+          const cb = this.pending.get(msg.id);
+          if (cb) {
+            this.pending.delete(msg.id);
+            cb(msg);
+          }
+        } catch {
+          // ignore non-JSON lines
+        }
+      }
+    });
+
+    proc.on('exit', () => {
+      this.worker = null;
+      for (const [, cb] of this.pending) {
+        cb({ ok: false, error: 'TTS worker exited' });
+      }
+      this.pending.clear();
+    });
+
+    this.worker = proc;
+    return proc;
+  }
+
+  async transcribeAudio({ buffer, mimeType = 'audio/webm' }) {
     if (!buffer || buffer.length === 0) {
       throw new Error('Audio buffer is empty.');
     }
 
-    const groqKey = aiService.getGroqKey();
-    if (groqKey) {
-      const form = new FormData();
-      const blob = new Blob([buffer], { type: mimeType });
-      form.append('file', blob, filename);
-      form.append('model', 'whisper-large-v3-turbo');
-      if (language) form.append('language', language);
-
-      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${groqKey}`
-        },
-        body: form
-      });
-
-      const data = await res.json();
-      if (res.ok && data.text !== undefined) {
-        return {
-          success: true,
-          provider: 'Groq-Whisper',
-          model: 'whisper-large-v3-turbo',
-          transcript: data.text.trim()
-        };
-      }
-      throw new Error((data.error && data.error.message) || 'Whisper STT transcription failed');
+    const geminiKey = aiService.getGeminiKey();
+    if (!geminiKey) {
+      throw new Error('GEMINI_API_KEY is required for voice transcription.');
     }
 
-    throw new Error('GROQ_API_KEY is not configured for Whisper STT.');
+    const cleanMime = mimeType.split(';')[0] || 'audio/webm';
+    const res = await auraCognitiveEngine.callGemini({
+      apiKey: geminiKey,
+      systemPrompt:
+        'You are a precise speech transcriber. Transcribe ONLY clear human speech verbatim (English, Hindi in Devanagari or Hinglish). ' +
+        'If the audio is silent, static, breathing, or unintelligible noise, return ONLY the exact token: [SILENCE]',
+      userPrompt: 'Transcribe this audio:',
+      audioBuffer: buffer,
+      audioMimeType: cleanMime
+    });
+
+    return {
+      success: true,
+      provider: 'Gemini-Audio',
+      model: res.modelUsed,
+      transcript: (res.text || '').trim()
+    };
   }
 
   /**
-   * Synthesizes speech using ElevenLabs (if ELEVENLABS_API_KEY is set),
-   * or Microsoft Edge-TTS CLI (`edge-tts`), or a clean PCM WAV fallback.
+   * Synthesizes spoken audio using ONE unified bilingual voice (hi-IN-SwaraNeural)
+   * via persistent Python Edge-TTS worker (or ElevenLabs if configured).
    */
-  async synthesizeSpeech({ text, voice = 'en-US-AriaNeural' }) {
+  async synthesizeSpeech({ text, voice = UNIFIED_VOICE }) {
     if (!text || !text.trim()) {
       throw new Error('Text is required for TTS synthesis.');
     }
 
-    const cleanText = text
-      .replace(/```[\s\S]*?```/g, 'code block omitted')
-      .replace(/[*_`#>]/g, '')
-      .slice(0, 1200)
-      .trim();
+    const cleanText = sanitizeForSpeech(text);
+    if (!cleanText) {
+      return {
+        success: true,
+        provider: 'Local-WAV-Fallback',
+        mimeType: 'audio/wav',
+        audioBuffer: this._createFallbackWav(20)
+      };
+    }
 
-    // 1. ElevenLabs if API key configured
     if (process.env.ELEVENLABS_API_KEY) {
       const voiceId = process.env.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM';
       const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
         method: 'POST',
-        headers: {
-          'xi-api-key': process.env.ELEVENLABS_API_KEY,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          text: cleanText,
-          model_id: 'eleven_turbo_v2_5'
-        })
+        headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: cleanText, model_id: 'eleven_turbo_v2_5' })
       });
-
       if (res.ok) {
-        const arrayBuf = await res.arrayBuffer();
         return {
           success: true,
           provider: 'ElevenLabs',
           mimeType: 'audio/mpeg',
-          audioBuffer: Buffer.from(arrayBuf)
+          audioBuffer: Buffer.from(await res.arrayBuffer())
         };
       }
     }
 
-    // 2. Edge-TTS CLI (`python -m edge_tts`)
-    try {
-      const edgeAudio = await this._tryEdgeTts(cleanText, voice);
-      if (edgeAudio) {
-        return {
-          success: true,
-          provider: 'Edge-TTS',
-          mimeType: 'audio/mpeg',
-          audioBuffer: edgeAudio
-        };
-      }
-    } catch {
-      // Fallback below
+    const edgeAudio = await this._synthesizeWithWorker(cleanText, voice || UNIFIED_VOICE, '+15%');
+    if (edgeAudio) {
+      return {
+        success: true,
+        provider: 'Edge-TTS',
+        voice: voice || UNIFIED_VOICE,
+        mimeType: 'audio/mpeg',
+        audioBuffer: edgeAudio
+      };
     }
 
-    // 3. Deterministic silent/chime WAV fallback so endpoint never crashes in offline CI
     return {
       success: true,
       provider: 'Local-WAV-Fallback',
@@ -111,31 +151,93 @@ class VoiceDialogueService {
     };
   }
 
-  _tryEdgeTts(text, voice) {
+  _synthesizeWithWorker(text, voice, rate) {
     return new Promise((resolve) => {
-      const tmpFile = path.join(os.tmpdir(), `aura_tts_${crypto.randomBytes(4).toString('hex')}.mp3`);
-      execFile('python', ['-m', 'edge_tts', '--voice', voice, '--text', text, '--write-media', tmpFile], { timeout: 10000 }, (err) => {
-        if (err || !fs.existsSync(tmpFile)) {
-          return resolve(null);
-        }
-        try {
-          const buf = fs.readFileSync(tmpFile);
-          fs.unlinkSync(tmpFile);
-          resolve(buf.length > 0 ? buf : null);
-        } catch {
+      try {
+        const proc = this._ensureWorker();
+        const id = crypto.randomBytes(6).toString('hex');
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
           resolve(null);
-        }
-      });
+        }, 12000);
+
+        this.pending.set(id, (msg) => {
+          clearTimeout(timer);
+          if (msg.ok && msg.b64) {
+            resolve(Buffer.from(msg.b64, 'base64'));
+          } else {
+            resolve(null);
+          }
+        });
+
+        proc.stdin.write(JSON.stringify({ id, text, voice, rate }) + '\n');
+      } catch {
+        resolve(null);
+      }
     });
+  }
+
+  async runVoiceDialogue({
+    audioBuffer = null,
+    mimeType = 'audio/webm',
+    textQuery = '',
+    screenImageBase64 = null,
+    problemSlug,
+    language = 'JAVA',
+    code = '',
+    errorMessage = '',
+    mode = 'partner',
+    userName = 'Saanvi',
+    history = []
+  }) {
+    let transcript = (textQuery || '').trim();
+    let sttProvider = 'text-input';
+
+    if (!transcript) {
+      if (!audioBuffer || audioBuffer.length === 0) {
+        throw new Error('Provide either audio or textQuery.');
+      }
+      const stt = await this.transcribeAudio({ buffer: audioBuffer, mimeType });
+      transcript = stt.transcript;
+      sttProvider = stt.provider;
+    }
+
+    const intervention = auraCognitiveEngine.evaluateIntervention({ mode, explicitRequest: true });
+
+    const aiRes = await aiService.generateSocraticResponse({
+      problemSlug,
+      language,
+      code,
+      errorMessage,
+      userQuery: transcript,
+      history,
+      mode,
+      userName,
+      screenImageBase64
+    });
+
+    const tts = await this.synthesizeSpeech({ text: aiRes.replyText });
+
+    return {
+      success: true,
+      transcript,
+      sttProvider,
+      replyText: aiRes.replyText,
+      aiProvider: aiRes.provider,
+      modelUsed: aiRes.modelUsed,
+      hasApiKey: aiRes.hasApiKey,
+      intervention,
+      ttsProvider: tts.provider,
+      mimeType: tts.mimeType,
+      audioBase64: tts.audioBuffer.toString('base64')
+    };
   }
 
   _createFallbackWav(charCount) {
     const sampleRate = 16000;
-    const durationSec = Math.min(2, Math.max(0.3, charCount * 0.01));
-    const numSamples = Math.floor(sampleRate * durationSec);
+    const numSamples = Math.floor(sampleRate * Math.min(2, Math.max(0.3, charCount * 0.01)));
     const dataSize = numSamples * 2;
     const buffer = Buffer.alloc(44 + dataSize);
-
     buffer.write('RIFF', 0);
     buffer.writeUInt32LE(36 + dataSize, 4);
     buffer.write('WAVE', 8);

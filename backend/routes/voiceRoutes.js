@@ -67,7 +67,7 @@ router.post('/voice/stt', upload.single('audio'), async (req, res) => {
     let mimeType = req.file ? req.file.mimetype : (req.body?.mimeType || 'audio/webm');
 
     if (!buffer && req.body?.audioData) {
-      const base64Clean = String(req.body.audioData).replace(/^data:[^;]+;base64,/, '');
+      const base64Clean = String(req.body.audioData).replace(/^data:[^,]+,/, '');
       buffer = Buffer.from(base64Clean, 'base64');
     }
 
@@ -119,48 +119,49 @@ router.post('/voice/tts', async (req, res) => {
 
 /**
  * POST /api/voice/dialogue
- * End-to-end Voice Dialogue: Whisper STT (if audio provided) -> Socratic AI Core -> TTS synthesis
+ * End-to-end Voice Dialogue: Gemini Audio STT + Screen Vision + Socratic AI -> Edge-TTS
  */
 router.post('/voice/dialogue', upload.single('audio'), async (req, res) => {
   try {
-    const { problemSlug, language = 'JAVA', code = '', errorMessage = '', textQuery, audioData, mimeType = 'audio/webm' } = req.body || {};
-    let transcript = textQuery || '';
-    let sttProvider = 'text-input';
+    const {
+      problemSlug,
+      language = 'JAVA',
+      code = '',
+      errorMessage = '',
+      textQuery = '',
+      audioData,
+      mimeType = 'audio/webm',
+      screenImageBase64 = null,
+      mode = 'partner',
+      userName = 'Saanvi',
+      history = []
+    } = req.body || {};
 
-    if (!transcript) {
-      let buffer = req.file ? req.file.buffer : null;
-      if (!buffer && audioData) {
-        const base64Clean = String(audioData).replace(/^data:[^;]+;base64,/, '');
-        buffer = Buffer.from(base64Clean, 'base64');
-      }
-      if (!buffer || buffer.length === 0) {
-        return res.status(400).json({ success: false, error: 'Provide either audio or textQuery.' });
-      }
-      const stt = await voiceDialogueService.transcribeAudio({ buffer, mimeType });
-      transcript = stt.transcript;
-      sttProvider = stt.provider;
+    let audioBuffer = req.file ? req.file.buffer : null;
+    if (!audioBuffer && audioData) {
+      const base64Clean = String(audioData).replace(/^data:[^,]+,/, '');
+      audioBuffer = Buffer.from(base64Clean, 'base64');
     }
 
-    const aiRes = await aiService.generateSocraticResponse({
+    if (!textQuery && (!audioBuffer || audioBuffer.length === 0)) {
+      return res.status(400).json({ success: false, error: 'Provide either audio or textQuery.' });
+    }
+
+    const result = await voiceDialogueService.runVoiceDialogue({
+      audioBuffer,
+      mimeType,
+      textQuery,
+      screenImageBase64,
       problemSlug,
       language,
       code,
       errorMessage,
-      userQuery: transcript
+      mode,
+      userName,
+      history
     });
 
-    const tts = await voiceDialogueService.synthesizeSpeech({ text: aiRes.replyText });
-
-    return res.json({
-      success: true,
-      transcript,
-      sttProvider,
-      replyText: aiRes.replyText,
-      aiProvider: aiRes.provider,
-      ttsProvider: tts.provider,
-      mimeType: tts.mimeType,
-      audioBase64: tts.audioBuffer.toString('base64')
-    });
+    return res.json(result);
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }

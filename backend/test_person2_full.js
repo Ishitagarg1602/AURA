@@ -4,6 +4,8 @@ const path = require('path');
 const http = require('http');
 
 const { app } = require('./server');
+const { initLiveVoiceServer } = require('./sockets/liveVoiceCallServer');
+const WebSocket = require('ws');
 const { preprocessCompilerError } = require('./services/contextPreprocessor');
 const { enforceSocraticOutput, detectSolutionRequest } = require('./services/socraticGuardrails');
 const redisClient = require('./cache/redisClient');
@@ -30,6 +32,7 @@ async function jsonReq(endpoint, method = 'GET', body = null) {
 
 async function runTests() {
   const server = http.createServer(app);
+  initLiveVoiceServer(server);
   await new Promise((resolve) => server.listen(PORT, resolve));
   console.log(`\n🚀 Person 2 Full Test Server listening on ${BASE_URL}\n`);
 
@@ -240,10 +243,66 @@ async function runTests() {
       const dialogue = await jsonReq('/api/voice/dialogue', 'POST', {
         problemSlug: 'two-sum',
         language: 'JAVA',
-        textQuery: 'How do I optimize time complexity?'
+        textQuery: 'How do I optimize time complexity?',
+        mode: 'partner',
+        userName: 'Saanvi',
+        screenImageBase64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
       });
       assert.strictEqual(dialogue.status, 200);
       assert(dialogue.data.replyText && dialogue.data.audioBase64);
+      assert(dialogue.data.intervention && dialogue.data.intervention.decision);
+
+      const obs = await jsonReq('/api/aura/observe', 'POST', {
+        userId: 'usr_saanvi',
+        problemSlug: 'two-sum',
+        language: 'JAVA',
+        code: 'class Solution { public int[] twoSum(int[] nums, int t) { for(int i=0;i<nums.length;i++) for(int j=i+1;j<nums.length;j++) {} return new int[]{}; } }',
+        statedPlan: 'Use O(n) HashMap',
+        mode: 'partner',
+        stuckness: 0.9
+      });
+      assert.strictEqual(obs.status, 200);
+      assert(obs.data.intervention && obs.data.intervention.decision !== 'SILENT');
+
+      const sg = await jsonReq('/api/aura/skill-graph/usr_saanvi');
+      assert.strictEqual(sg.status, 200);
+      assert(sg.data.topics && Array.isArray(sg.data.recommendedTopics));
+
+      // Test /aura-live full-duplex WebSocket voice call + barge-in
+      await new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://localhost:${PORT}/aura-live`);
+        let gotSentence = false;
+        let gotDone = false;
+        const timer = setTimeout(() => {
+          ws.close();
+          reject(new Error('WebSocket /aura-live timeout'));
+        }, 15000);
+
+        ws.on('message', (buf) => {
+          const m = JSON.parse(buf.toString());
+          if (m.type === 'ready') {
+            ws.send(JSON.stringify({
+              type: 'turn',
+              text: 'Hi AURA, give me one short tip on Two Sum.',
+              problemSlug: 'two-sum',
+              language: 'JAVA',
+              userName: 'Saanvi'
+            }));
+          } else if (m.type === 'ai_sentence') {
+            gotSentence = true;
+            assert(m.audioBase64 && m.audioBase64.length > 20);
+          } else if (m.type === 'ai_turn_done') {
+            gotDone = true;
+            ws.send(JSON.stringify({ type: 'barge_in' }));
+          } else if (m.type === 'barge_in_ack') {
+            clearTimeout(timer);
+            assert(gotSentence && gotDone, 'Expected ai_sentence and ai_turn_done');
+            ws.close();
+            resolve();
+          }
+        });
+        ws.on('error', reject);
+      });
     })();
 
     // 10. Execution Sandbox, Independence Score I(S) & Health
