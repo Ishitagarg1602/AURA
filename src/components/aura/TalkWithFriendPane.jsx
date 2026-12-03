@@ -983,7 +983,7 @@ export default function TalkWithFriendPane({
                     boxShadow: '0 2px 6px rgba(0, 0, 0, 0.15)'
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = 'rgba(99, 102, 241, 0.4)';
+                    e.currentTarget.style.borderColor = 'var(--accent-color)';
                     e.currentTarget.style.transform = 'translateY(-1px)';
                   }}
                   onMouseLeave={(e) => {
@@ -1062,7 +1062,7 @@ export default function TalkWithFriendPane({
                       alignItems: 'center',
                       gap: '6px',
                       whiteSpace: 'nowrap',
-                      boxShadow: online ? '0 2px 10px rgba(99, 102, 241, 0.35)' : 'none',
+                      boxShadow: online ? 'var(--aura-glow)' : 'none',
                       transition: 'all 0.15s ease'
                     }}
                   >

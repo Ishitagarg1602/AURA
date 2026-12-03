@@ -42,7 +42,7 @@ function MarkdownContent({ content }) {
             style={{
               margin: '10px 0',
               borderRadius: '8px',
-              backgroundColor: '#0a0a0c',
+              backgroundColor: 'var(--bg-primary)',
               border: '1px solid var(--border-color)',
               overflow: 'hidden'
             }}
@@ -53,8 +53,8 @@ function MarkdownContent({ content }) {
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '4px 10px',
-                backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                backgroundColor: 'var(--bg-tertiary)',
+                borderBottom: '1px solid var(--border-color)',
                 fontSize: '0.72rem',
                 color: 'var(--text-muted)'
               }}
@@ -82,7 +82,7 @@ function MarkdownContent({ content }) {
                 margin: 0,
                 fontSize: '0.8rem',
                 fontFamily: "'Fira Code', monospace",
-                color: '#e2e8f0',
+                color: 'var(--text-primary)',
                 overflowX: 'auto',
                 lineHeight: 1.45
               }}
@@ -193,7 +193,8 @@ function MarkdownContent({ content }) {
             key={i}
             style={{
               padding: '2px 5px',
-              backgroundColor: 'rgba(255, 255, 255, 0.08)',
+              backgroundColor: 'var(--bg-secondary)',
+              border: '1px solid var(--border-color)',
               borderRadius: '4px',
               fontFamily: "'Fira Code', monospace",
               fontSize: '0.8em',
@@ -234,7 +235,7 @@ export default function TalkWithAiPane({
     {
       id: 'welcome',
       sender: 'ai',
-      text: `👋 **Hello! I'm AURA AI**, your Socratic pair-programming assistant.\n\nI analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, explore the **Hint Ladder**, or try **AI Voice Dialogue**!`,
+      text: `**Hello! I'm AURA AI**, your Socratic pair-programming assistant.\n\nI analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, explore the **Hint Ladder**, or try **AI Voice Dialogue**!`,
       timestamp: new Date().toISOString()
     }
   ]);
@@ -267,7 +268,7 @@ export default function TalkWithAiPane({
       {
         id: 'welcome_reset',
         sender: 'ai',
-        text: `👋 **Hello! I'm AURA AI**, your Socratic pair-programming assistant.\n\nI analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, explore the **Hint Ladder**, or try **AI Voice Dialogue**!`,
+        text: `**Hello! I'm AURA AI**, your Socratic pair-programming assistant.\n\nI analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, explore the **Hint Ladder**, or try **AI Voice Dialogue**!`,
         timestamp: new Date().toISOString()
       }
     ]);
@@ -499,26 +500,31 @@ export default function TalkWithAiPane({
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
+        minHeight: 0,
+        minWidth: 0,
         backgroundColor: 'var(--bg-secondary)',
         overflow: 'hidden',
         position: 'relative'
       }}
     >
-      {/* Sub-Navigation Tabs: Chat | Hints | Voice */}
+      {/* Sub-Navigation Tabs: Chat | Hint Ladder | Voice */}
       <div
         style={{
           display: 'flex',
           backgroundColor: 'var(--bg-tertiary)',
           borderBottom: '1px solid var(--border-color)',
-          padding: '6px 12px',
-          gap: '6px'
+          padding: '6px 10px',
+          gap: '6px',
+          flexShrink: 0,
+          minWidth: 0
         }}
       >
         <button
           onClick={() => setSubTab('chat')}
           style={{
             flex: 1,
-            padding: '6px 10px',
+            minWidth: 0,
+            padding: '6px 8px',
             borderRadius: '6px',
             border: 'none',
             backgroundColor: subTab === 'chat' ? 'var(--accent-color)' : 'transparent',
@@ -529,12 +535,11 @@ export default function TalkWithAiPane({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '6px',
-            boxShadow: subTab === 'chat' ? '0 2px 6px rgba(99, 102, 241, 0.3)' : 'none',
+            whiteSpace: 'nowrap',
+            boxShadow: subTab === 'chat' ? '0 2px 6px rgba(112, 98, 181, 0.22)' : 'none',
             transition: 'all 0.15s ease'
           }}
         >
-          <span>💬</span>
           <span>Chat</span>
         </button>
 
@@ -542,7 +547,8 @@ export default function TalkWithAiPane({
           onClick={() => setSubTab('hints')}
           style={{
             flex: 1,
-            padding: '6px 10px',
+            minWidth: 0,
+            padding: '6px 8px',
             borderRadius: '6px',
             border: 'none',
             backgroundColor: subTab === 'hints' ? 'var(--accent-color)' : 'transparent',
@@ -553,12 +559,11 @@ export default function TalkWithAiPane({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '6px',
-            boxShadow: subTab === 'hints' ? '0 2px 6px rgba(99, 102, 241, 0.3)' : 'none',
+            whiteSpace: 'nowrap',
+            boxShadow: subTab === 'hints' ? '0 2px 6px rgba(112, 98, 181, 0.22)' : 'none',
             transition: 'all 0.15s ease'
           }}
         >
-          <span>🪜</span>
           <span>Hint Ladder</span>
         </button>
 
@@ -566,7 +571,8 @@ export default function TalkWithAiPane({
           onClick={() => setSubTab('voice')}
           style={{
             flex: 1,
-            padding: '6px 10px',
+            minWidth: 0,
+            padding: '6px 8px',
             borderRadius: '6px',
             border: 'none',
             backgroundColor: subTab === 'voice' ? 'var(--accent-color)' : 'transparent',
@@ -577,12 +583,11 @@ export default function TalkWithAiPane({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '6px',
-            boxShadow: subTab === 'voice' ? '0 2px 6px rgba(99, 102, 241, 0.3)' : 'none',
+            whiteSpace: 'nowrap',
+            boxShadow: subTab === 'voice' ? '0 2px 6px rgba(112, 98, 181, 0.22)' : 'none',
             transition: 'all 0.15s ease'
           }}
         >
-          <span>🎙️</span>
           <span>Voice</span>
         </button>
       </div>
@@ -596,30 +601,39 @@ export default function TalkWithAiPane({
           flexDirection: 'column',
           flex: 1,
           minHeight: 0,
+          minWidth: 0,
           overflow: 'hidden'
         }}
       >
-        {/* Context Selection Toolbar */}
+        {/* Two-Row Context Configuration Controls */}
         <div
           style={{
-            padding: '8px 14px',
+            padding: '6px 12px',
             backgroundColor: 'var(--bg-tertiary)',
             borderBottom: '1px solid var(--border-color)',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            flexWrap: 'wrap'
+            flexDirection: 'column',
+            gap: '6px',
+            flexShrink: 0,
+            minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {/* Include Code Chip */}
+          {/* Row 1: Include Code, language/line count, and Include Console Error */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px 12px',
+              flexWrap: 'wrap',
+              fontSize: '0.73rem',
+              minWidth: 0
+            }}
+          >
             <label
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                fontSize: '0.75rem',
+                gap: '5px',
                 fontWeight: 600,
                 color: includeCode ? 'var(--text-primary)' : 'var(--text-muted)',
                 cursor: 'pointer',
@@ -630,7 +644,7 @@ export default function TalkWithAiPane({
                 type="checkbox"
                 checked={includeCode}
                 onChange={(e) => setIncludeCode(e.target.checked)}
-                style={{ accentColor: 'var(--accent-color)' }}
+                style={{ accentColor: 'var(--accent-color)', margin: 0 }}
               />
               <span>Include Code</span>
               <span
@@ -638,21 +652,21 @@ export default function TalkWithAiPane({
                   fontSize: '0.68rem',
                   padding: '1px 5px',
                   borderRadius: '4px',
-                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  color: 'var(--text-secondary)'
+                  backgroundColor: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-color)',
+                  color: 'var(--text-secondary)',
+                  fontWeight: 500
                 }}
               >
                 {language} ({codeLinesCount} lines)
               </span>
             </label>
 
-            {/* Include Console Error Chip */}
             <label
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                fontSize: '0.75rem',
+                gap: '5px',
                 fontWeight: 600,
                 color: includeError ? 'var(--text-primary)' : 'var(--text-muted)',
                 cursor: 'pointer',
@@ -663,7 +677,7 @@ export default function TalkWithAiPane({
                 type="checkbox"
                 checked={includeError}
                 onChange={(e) => setIncludeError(e.target.checked)}
-                style={{ accentColor: 'var(--accent-color)' }}
+                style={{ accentColor: 'var(--accent-color)', margin: 0 }}
               />
               <span>Include Console Error</span>
               {currentError && (
@@ -683,23 +697,37 @@ export default function TalkWithAiPane({
             </label>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {/* Active AI Status Badge */}
+          {/* Row 2: Active AI/model status indicator on the left and Clear on the right */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
+              fontSize: '0.72rem',
+              minWidth: 0
+            }}
+          >
             <div
               style={{
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
-                padding: '3px 10px',
+                padding: '2px 8px',
                 borderRadius: '12px',
                 backgroundColor: 'rgba(34, 197, 94, 0.12)',
                 border: '1px solid rgba(34, 197, 94, 0.3)',
                 color: '#4ade80',
                 fontSize: '0.72rem',
-                fontWeight: 600
+                fontWeight: 600,
+                minWidth: 0,
+                maxWidth: '100%'
               }}
             >
-              <span>🟢 {aiModelUsed || 'Socratic AI Active'}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                🟢 {aiModelUsed || 'Socratic AI Active'}
+              </span>
             </div>
 
             <button
@@ -708,7 +736,7 @@ export default function TalkWithAiPane({
                   {
                     id: 'welcome_reset',
                     sender: 'ai',
-                    text: '🧹 Conversation cleared! Ask me anything regarding your solution or problem approach.',
+                    text: 'Conversation cleared! Ask me anything regarding your solution or problem approach.',
                     timestamp: new Date().toISOString()
                   }
                 ])
@@ -719,9 +747,11 @@ export default function TalkWithAiPane({
                 border: 'none',
                 color: 'var(--text-muted)',
                 fontSize: '0.72rem',
+                fontWeight: 600,
                 cursor: 'pointer',
                 padding: '2px 6px',
-                borderRadius: '4px'
+                borderRadius: '4px',
+                flexShrink: 0
               }}
             >
               Clear
@@ -733,11 +763,13 @@ export default function TalkWithAiPane({
         <div
           style={{
             flex: 1,
+            minHeight: 0,
             overflowY: 'auto',
-            padding: '14px',
+            overflowX: 'hidden',
+            padding: '12px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px'
+            gap: '10px'
           }}
         >
           {messages.map((msg) => {
@@ -750,7 +782,8 @@ export default function TalkWithAiPane({
                 style={{
                   display: 'flex',
                   flexDirection: 'column',
-                  alignItems: isUser ? 'flex-end' : 'flex-start'
+                  alignItems: isUser ? 'flex-end' : 'flex-start',
+                  minWidth: 0
                 }}
               >
                 <div
@@ -759,9 +792,11 @@ export default function TalkWithAiPane({
                     backgroundColor: isUser ? 'var(--accent-light)' : 'var(--bg-tertiary)',
                     border: isUser ? '1px solid var(--accent-color)' : '1px solid var(--border-color)',
                     borderRadius: isUser ? '14px 14px 2px 14px' : '14px 14px 14px 2px',
-                    padding: '12px 14px',
+                    padding: '11px 13px',
                     boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                    position: 'relative'
+                    position: 'relative',
+                    minWidth: 0,
+                    overflowWrap: 'anywhere'
                   }}
                 >
                   {/* Message Header */}
@@ -777,7 +812,7 @@ export default function TalkWithAiPane({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontWeight: 700, color: isUser ? 'var(--accent-color)' : 'var(--text-primary)' }}>
-                        {isUser ? 'You' : '🤖 AURA Socratic AI'}
+                        {isUser ? 'You' : 'AURA Socratic AI'}
                       </span>
                       <span style={{ color: 'var(--text-muted)' }}>
                         {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -796,7 +831,8 @@ export default function TalkWithAiPane({
                           cursor: 'pointer',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '3px'
+                          gap: '3px',
+                          flexShrink: 0
                         }}
                       >
                         {isCopied ? '✓ Copied' : '📋 Copy'}
@@ -860,19 +896,21 @@ export default function TalkWithAiPane({
         {/* Suggested Quick Prompts */}
         <div
           style={{
-            padding: '8px 12px',
+            padding: '7px 12px',
             display: 'flex',
             gap: '6px',
-            overflowX: 'auto',
+            flexWrap: 'wrap',
             backgroundColor: 'var(--bg-secondary)',
-            borderTop: '1px solid var(--border-color)'
+            borderTop: '1px solid var(--border-color)',
+            flexShrink: 0,
+            minWidth: 0
           }}
         >
           <button
             onClick={() => handleSend('Can you explain the optimal time complexity approach for this problem?')}
             disabled={isLoading}
             style={{
-              padding: '5px 12px',
+              padding: '5px 11px',
               backgroundColor: 'var(--bg-tertiary)',
               border: '1px solid var(--border-color)',
               borderRadius: '20px',
@@ -881,18 +919,17 @@ export default function TalkWithAiPane({
               fontWeight: 500,
               whiteSpace: 'nowrap',
               cursor: isLoading ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
+              display: 'inline-flex',
+              alignItems: 'center'
             }}
           >
-            💡 Time Complexity
+            Time Complexity
           </button>
           <button
             onClick={() => handleSend('Can you give me a Socratic hint without revealing the entire code?')}
             disabled={isLoading}
             style={{
-              padding: '5px 12px',
+              padding: '5px 11px',
               backgroundColor: 'var(--bg-tertiary)',
               border: '1px solid var(--border-color)',
               borderRadius: '20px',
@@ -901,19 +938,18 @@ export default function TalkWithAiPane({
               fontWeight: 500,
               whiteSpace: 'nowrap',
               cursor: isLoading ? 'not-allowed' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
+              display: 'inline-flex',
+              alignItems: 'center'
             }}
           >
-            🔍 Socratic Hint
+            Socratic Hint
           </button>
           {currentError && (
             <button
               onClick={() => handleSend('Why am I receiving this error and where should I check?')}
               disabled={isLoading}
               style={{
-                padding: '5px 12px',
+                padding: '5px 11px',
                 backgroundColor: 'var(--badge-error-bg)',
                 border: '1px solid var(--badge-error-border)',
                 borderRadius: '20px',
@@ -932,12 +968,14 @@ export default function TalkWithAiPane({
         {/* Input Area */}
         <div
           style={{
-            padding: '10px 12px',
+            padding: '8px 10px',
             backgroundColor: 'var(--bg-tertiary)',
             borderTop: '1px solid var(--border-color)',
             display: 'flex',
             gap: '8px',
-            alignItems: 'center'
+            alignItems: 'center',
+            flexShrink: 0,
+            minWidth: 0
           }}
         >
           <textarea
@@ -945,25 +983,30 @@ export default function TalkWithAiPane({
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Ask AURA AI a question about your code..."
+            placeholder="Ask AURA AI..."
             disabled={isLoading}
             style={{
               flex: 1,
+              minWidth: 0,
+              minHeight: '36px',
               backgroundColor: 'var(--bg-secondary)',
               border: '1px solid var(--border-color)',
-              borderRadius: '10px',
-              padding: '9px 12px',
-              fontSize: '0.84rem',
+              borderRadius: '8px',
+              padding: '8px 10px',
+              fontSize: '0.82rem',
               color: 'var(--text-primary)',
               outline: 'none',
               resize: 'none',
               fontFamily: 'inherit',
-              lineHeight: 1.4,
-              maxHeight: '80px'
+              lineHeight: 1.35,
+              maxHeight: '80px',
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              whiteSpace: inputQuery ? 'pre-wrap' : 'nowrap'
             }}
             onFocus={(e) => {
               e.currentTarget.style.borderColor = 'var(--accent-color)';
-              e.currentTarget.style.boxShadow = '0 0 0 2px rgba(99, 102, 241, 0.15)';
+              e.currentTarget.style.boxShadow = 'var(--focus-ring)';
             }}
             onBlur={(e) => {
               e.currentTarget.style.borderColor = 'var(--border-color)';
@@ -976,19 +1019,21 @@ export default function TalkWithAiPane({
               onClick={handleStopGenerating}
               title="Stop generating AI response"
               style={{
-                padding: '0 14px',
-                height: '38px',
+                padding: '0 12px',
+                height: '36px',
                 backgroundColor: 'rgba(239, 68, 68, 0.15)',
                 color: '#ef4444',
                 border: '1px solid rgba(239, 68, 68, 0.35)',
-                borderRadius: '10px',
-                fontSize: '0.8rem',
+                borderRadius: '8px',
+                fontSize: '0.78rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '6px',
+                gap: '5px',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease'
               }}
             >
@@ -1000,26 +1045,28 @@ export default function TalkWithAiPane({
               onClick={() => handleSend()}
               disabled={!inputQuery.trim()}
               style={{
-                padding: '0 16px',
-                height: '38px',
+                padding: '0 12px',
+                height: '36px',
                 backgroundColor: 'var(--accent-color)',
                 color: '#fff',
                 border: 'none',
-                borderRadius: '10px',
-                fontSize: '0.82rem',
+                borderRadius: '8px',
+                fontSize: '0.8rem',
                 fontWeight: 700,
                 cursor: !inputQuery.trim() ? 'not-allowed' : 'pointer',
                 opacity: !inputQuery.trim() ? 0.5 : 1,
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '6px',
-                boxShadow: '0 2px 10px rgba(99, 102, 241, 0.35)',
+                gap: '5px',
+                flexShrink: 0,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 10px rgba(112, 98, 181, 0.25)',
                 transition: 'all 0.15s ease'
               }}
             >
               <span>Send</span>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"/>
                 <polygon points="22 2 15 22 11 13 2 9 22 2"/>
               </svg>

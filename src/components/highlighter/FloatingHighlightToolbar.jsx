@@ -32,7 +32,7 @@ export default function FloatingHighlightToolbar({
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border-color)',
         borderRadius: '24px',
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4), 0 0 10px rgba(99, 102, 241, 0.25)',
+        boxShadow: 'var(--shadow-dropdown)',
         animation: 'fade-in 0.15s ease-out',
         backdropFilter: 'blur(8px)'
       }}

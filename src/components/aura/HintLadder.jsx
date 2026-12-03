@@ -132,7 +132,7 @@ export default function HintLadder({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setPlanMessage('✓ Approach plan saved! Proactive AI will monitor your alignment.');
+        setPlanMessage('Approach plan saved. Proactive AI will monitor your alignment.');
         setTimeout(() => setPlanMessage(null), 4000);
       } else {
         throw new Error(data.error || 'Failed to save approach plan.');
@@ -197,7 +197,7 @@ export default function HintLadder({
             gap: '6px',
             padding: '4px 10px',
             borderRadius: '20px',
-            backgroundColor: totalPenalty > 0 ? 'rgba(239, 68, 68, 0.12)' : 'var(--badge-success-bg)',
+            backgroundColor: totalPenalty > 0 ? 'var(--badge-error-bg)' : 'var(--badge-success-bg)',
             border: `1px solid ${totalPenalty > 0 ? 'var(--badge-error-border)' : 'var(--badge-success-border)'}`,
             fontSize: '0.75rem',
             fontWeight: 700,
@@ -250,7 +250,7 @@ export default function HintLadder({
             htmlFor="stated-plan-input"
             style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-primary)' }}
           >
-            🧠 Your Stated Algorithmic Approach
+            Your Stated Algorithmic Approach
           </label>
           <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>IIA Monitored</span>
         </div>
@@ -315,7 +315,7 @@ export default function HintLadder({
                 backgroundColor: isUnlocked
                   ? 'var(--bg-secondary)'
                   : isAvailable
-                  ? 'rgba(99, 102, 241, 0.05)'
+                  ? 'var(--accent-light)'
                   : 'var(--bg-tertiary)',
                 borderRadius: 'var(--radius-md)',
                 border: isUnlocked
@@ -323,7 +323,7 @@ export default function HintLadder({
                   : isAvailable
                   ? '1px solid var(--accent-color)'
                   : '1px solid var(--border-color)',
-                opacity: isLocked ? 0.65 : 1,
+                opacity: isLocked ? 0.7 : 1,
                 overflow: 'hidden',
                 transition: 'border-color 0.2s ease, box-shadow 0.2s ease'
               }}
@@ -356,7 +356,14 @@ export default function HintLadder({
                         ? 'var(--badge-success-bg)'
                         : isAvailable
                         ? 'var(--accent-light)'
-                        : 'rgba(255, 255, 255, 0.05)',
+                        : 'var(--bg-secondary)',
+                      border: `1px solid ${
+                        isUnlocked
+                          ? 'var(--badge-success-border)'
+                          : isAvailable
+                          ? 'var(--accent-color)'
+                          : 'var(--border-color)'
+                      }`,
                       color: isUnlocked
                         ? 'var(--badge-success-text)'
                         : isAvailable
@@ -364,7 +371,7 @@ export default function HintLadder({
                         : 'var(--text-muted)'
                     }}
                   >
-                    {isUnlocked ? '✓' : isAvailable ? tier.tier : '🔒'}
+                    {tier.tier}
                   </div>
 
                   <div>
@@ -415,20 +422,17 @@ export default function HintLadder({
                         border: 'none',
                         borderRadius: 'var(--radius-sm)',
                         cursor: 'pointer',
-                        boxShadow: 'var(--aura-glow)',
                         display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
+                        alignItems: 'center'
                       }}
                     >
-                      <span>🔓</span>
                       <span>Unlock (-{tier.penalty} pts)</span>
                     </button>
                   )}
 
                   {isLocked && (
                     <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                      Unlocks after Tier {tier.tier - 1}
+                      Locked • After Tier {tier.tier - 1}
                     </span>
                   )}
                 </div>
@@ -440,7 +444,7 @@ export default function HintLadder({
                   style={{
                     padding: '12px 14px',
                     borderTop: '1px solid var(--border-color)',
-                    backgroundColor: 'rgba(0, 0, 0, 0.15)',
+                    backgroundColor: 'var(--bg-primary)',
                     fontSize: '0.82rem',
                     lineHeight: '1.55',
                     color: 'var(--text-primary)'
@@ -503,31 +507,13 @@ export default function HintLadder({
               gap: '14px'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div
-                style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(245, 158, 11, 0.15)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '1.1rem',
-                  color: '#f59e0b'
-                }}
-              >
-                ⚠️
-              </div>
-              <div>
-                <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Unlock Tier {confirmTier.tier}: {confirmTier.name}?
-                </h3>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                  Independence Score Penalty Confirmation
-                </span>
-              </div>
+            <div>
+              <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Unlock Tier {confirmTier.tier}: {confirmTier.name}?
+              </h3>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                Independence Score Penalty Confirmation
+              </span>
             </div>
 
             <div
@@ -578,8 +564,7 @@ export default function HintLadder({
                   border: 'none',
                   borderRadius: 'var(--radius-sm)',
                   cursor: isUnlocking ? 'not-allowed' : 'pointer',
-                  opacity: isUnlocking ? 0.7 : 1,
-                  boxShadow: 'var(--aura-glow)'
+                  opacity: isUnlocking ? 0.7 : 1
                 }}
               >
                 {isUnlocking ? 'Unlocking...' : `Confirm Unlock (-${confirmTier.penalty} pts)`}

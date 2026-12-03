@@ -76,24 +76,15 @@ export default function SkillRadarChart({ topicSkills = {}, onSelectTopic = () =
         style={{
           width: '100%',
           height: 'auto',
-          overflow: 'visible',
-          filter: 'drop-shadow(0 4px 16px rgba(0,0,0,0.2))'
+          overflow: 'visible'
         }}
       >
         <defs>
           <linearGradient id="auraRadarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.55" />
-            <stop offset="50%" stopColor="#8b5cf6" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0.5" />
+            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.35" />
           </linearGradient>
-          <radialGradient id="radarGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#6366f1" stopOpacity="0.15" />
-            <stop offset="100%" stopColor="#6366f1" stopOpacity="0.0" />
-          </radialGradient>
         </defs>
-
-        {/* Ambient center background glow */}
-        <circle cx={center} cy={center} r={radius} fill="url(#radarGlow)" />
 
         {/* Concentric 20-gon Grid Rings */}
         {levels.map((lvl) => {
@@ -143,15 +134,14 @@ export default function SkillRadarChart({ topicSkills = {}, onSelectTopic = () =
         <path
           d={polygonPath}
           fill="url(#auraRadarGrad)"
-          stroke="#8b5cf6"
-          strokeWidth="2.5"
+          stroke="var(--accent-color)"
+          strokeWidth="2"
           style={{ transition: 'all 0.3s ease' }}
         />
 
         {/* Data Vertices / Nodes */}
         {dataPoints.map((point, idx) => {
           const topic = CANONICAL_TOPICS[idx];
-          const skill = topicSkills[topic] || { mastery: 0, solves: 0 };
           const isHovered = hoveredTopic === topic;
 
           return (
@@ -159,14 +149,13 @@ export default function SkillRadarChart({ topicSkills = {}, onSelectTopic = () =
               key={topic}
               cx={point.x}
               cy={point.y}
-              r={isHovered ? 6.5 : 4}
-              fill={isHovered ? '#10b981' : '#6366f1'}
-              stroke="#ffffff"
+              r={isHovered ? 6 : 4}
+              fill={isHovered ? '#10b981' : 'var(--accent-color)'}
+              stroke="var(--bg-secondary)"
               strokeWidth={isHovered ? 2.5 : 1.5}
               style={{
                 cursor: 'pointer',
-                transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                filter: isHovered ? 'drop-shadow(0 0 8px #10b981)' : 'none'
+                transition: 'all 0.15s ease'
               }}
               onMouseEnter={() => setHoveredTopic(topic)}
               onMouseLeave={() => setHoveredTopic(null)}

@@ -101,11 +101,9 @@ export default function VisualizerPlaybackBar({
               fontSize: '0.8rem',
               cursor: 'pointer',
               display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
+              alignItems: 'center'
             }}
           >
-            <span>🔄</span>
             <span>Restart</span>
           </button>
 
@@ -143,7 +141,6 @@ export default function VisualizerPlaybackBar({
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              boxShadow: 'var(--aura-glow)',
               transition: 'all 0.15s ease'
             }}
           >

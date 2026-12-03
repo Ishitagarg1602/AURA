@@ -10,20 +10,23 @@ export default function TestCaseResultBadges({
   return (
     <div style={{
       display: 'flex',
-      gap: '8px',
+      gap: '6px',
       alignItems: 'center',
-      flexWrap: 'wrap',
-      padding: '4px 0'
+      flexWrap: 'wrap'
     }}>
       {results.map((tc, idx) => {
         const isSelected = selectedIndex === idx;
         const isPassed = tc.passed;
         const caseNumber = tc.testCaseIndex || idx + 1;
+        const outcomeLabel = isPassed ? 'Passed' : 'Failed';
 
         return (
           <button
             key={caseNumber}
+            type="button"
             onClick={() => onSelect(idx)}
+            title={`Case ${caseNumber}: ${outcomeLabel}`}
+            aria-label={`Case ${caseNumber}: ${outcomeLabel}`}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -44,14 +47,17 @@ export default function TestCaseResultBadges({
               boxShadow: isSelected ? '0 0 0 1px currentColor' : 'none'
             }}
           >
-            <span style={{
-              display: 'inline-block',
-              width: '6px',
-              height: '6px',
-              borderRadius: '50%',
-              backgroundColor: isPassed ? 'var(--badge-success-text)' : 'var(--badge-error-text)'
-            }} />
-            Case {caseNumber} ({isPassed ? 'Passed' : 'Failed'})
+            <span
+              aria-hidden="true"
+              style={{
+                display: 'inline-block',
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                backgroundColor: isPassed ? 'var(--badge-success-text)' : 'var(--badge-error-text)'
+              }}
+            />
+            Case {caseNumber}
           </button>
         );
       })}

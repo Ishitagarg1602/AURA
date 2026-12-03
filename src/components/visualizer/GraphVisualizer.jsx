@@ -98,7 +98,7 @@ export default function GraphVisualizer({ stepData, mode = 'BFS' }) {
           }}
         >
           <span style={{ color: 'var(--badge-success-text)', fontWeight: 600 }}>Visited Set:</span>
-          <span style={{ color: '#ffffff', fontWeight: 700, fontFamily: 'monospace' }}>
+          <span style={{ color: 'var(--text-primary)', fontWeight: 700, fontFamily: 'monospace' }}>
             {`{ ${visitedNodes.join(', ') || '∅'} }`}
           </span>
         </div>
@@ -180,7 +180,7 @@ export default function GraphVisualizer({ stepData, mode = 'BFS' }) {
             let textColor = 'var(--text-primary)';
 
             if (isActive) {
-              fill = 'rgba(99, 102, 241, 0.4)';
+              fill = 'var(--accent-color)';
               stroke = 'var(--accent-color)';
               textColor = '#ffffff';
             } else if (isFrontier) {
@@ -224,7 +224,7 @@ export default function GraphVisualizer({ stepData, mode = 'BFS' }) {
       {/* Legend */}
       <div style={{ display: 'flex', gap: '16px', marginTop: '14px', fontSize: '0.72rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: 'rgba(99, 102, 241, 0.4)', border: '2px solid var(--accent-color)' }} />
+          <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: 'var(--accent-color)', border: '2px solid var(--accent-color)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>Currently Dequeued / Active</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

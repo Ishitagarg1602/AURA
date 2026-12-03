@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import HeaderNavbar from './components/common/HeaderNavbar';
+import LeftSidebarNav from './components/common/LeftSidebarNav';
 import WorkspaceLayout from './components/workspace/WorkspaceLayout';
 import SubmissionHistoryModal from './components/workspace/SubmissionHistoryModal';
 import SessionRequestModal from './components/aura/SessionRequestModal';
@@ -296,107 +297,130 @@ function MainCodingWorkspace() {
     setIsHistoryOpen(false);
   };
 
+  const handleChangeView = useCallback((view) => {
+    setCurrentView(view);
+    if (view === 'workspace') {
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
+    }
+  }, []);
+
+  const isAdminAuthorized = user?.role === 'Lead Architect' || user?.isAdmin || !user || user?.role?.includes('Admin');
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       <HeaderNavbar
-        autoSaveStatus={autoSaveStatus}
-        theme={theme}
-        onToggleTheme={toggleTheme}
         isAuraOpen={isAuraOpen}
         onToggleAura={() => setIsAuraOpen((prev) => !prev)}
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         isSocketConnected={socketHook.isConnected}
         hasActiveSession={!!socketHook.activeSession}
-        onOpenVisualizer={() => setIsVisualizerOpen(true)}
-        currentView={currentView}
-        onChangeView={(view) => {
-          setCurrentView(view);
-          if (view === 'workspace') {
-            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
-          }
-        }}
-        isAdminAuthorized={user?.role === 'Lead Architect' || user?.isAdmin || !user || user?.role?.includes('Admin')}
+        onChangeView={handleChangeView}
       />
 
-      {/* 1. Main Workspace: Preserved in DOM via display toggle so Monaco, Yjs, WebRTC, AI stay alive */}
+      {/* Main Application Body: Slim Left Rail + Active View */}
       <div
         style={{
           flex: 1,
-          display: currentView === 'workspace' ? 'flex' : 'none',
-          flexDirection: 'column',
+          display: 'flex',
+          minHeight: 0,
           height: 'calc(100vh - 48px)',
+          width: '100%',
           overflow: 'hidden'
         }}
       >
-        <WorkspaceLayout
-          problem={problem}
-          problems={problems}
-          selectedSlug={selectedSlug}
-          onSelectProblem={handleSelectProblem}
-          isLoadingProblem={isLoadingProblems || isLoadingDetails}
-          problemError={problemError}
-          onRetryProblem={handleRetryProblem}
-          language={language}
-          onLanguageChange={handleLanguageChange}
-          code={code}
-          onCodeChange={handleCodeChange}
-          executionState={executionState}
-          isRunning={isRunning}
-          isSubmitting={isSubmitting}
-          onRun={handleRunCode}
-          onSubmit={handleSubmitCode}
-          onOpenHistory={() => setIsHistoryOpen(true)}
-          theme={theme}
-          // AURA Integration Props
-          isAuraOpen={isAuraOpen}
-          onToggleAura={() => setIsAuraOpen((prev) => !prev)}
-          socketHook={socketHook}
-          webRtcHook={webRtcHook}
-          incomingSessionRequest={incomingSessionRequest}
-          onAcceptSessionRequest={handleAcceptSessionRequest}
-          onDeclineSessionRequest={handleDeclineSessionRequest}
-          alerts={alerts}
-          onDismissAlert={dismissAlert}
-          onAiTurnUsed={setAiTurnsUsed}
+        <LeftSidebarNav
+          currentView={currentView}
+          onChangeView={handleChangeView}
           onOpenVisualizer={() => setIsVisualizerOpen(true)}
-          highlighterHook={highlighterHook}
-          user={user}
+          isVisualizerOpen={isVisualizerOpen}
+          isAdminAuthorized={isAdminAuthorized}
+          theme={theme}
+          onToggleTheme={toggleTheme}
         />
+
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            overflow: 'hidden'
+          }}
+        >
+          {/* 1. Main Workspace: Preserved in DOM via display toggle so Monaco, Yjs, WebRTC, AI stay alive */}
+          <div
+            style={{
+              flex: 1,
+              display: currentView === 'workspace' ? 'flex' : 'none',
+              flexDirection: 'column',
+              height: '100%',
+              minWidth: 0,
+              overflow: 'hidden'
+            }}
+          >
+            <WorkspaceLayout
+              problem={problem}
+              problems={problems}
+              selectedSlug={selectedSlug}
+              onSelectProblem={handleSelectProblem}
+              isLoadingProblem={isLoadingProblems || isLoadingDetails}
+              problemError={problemError}
+              onRetryProblem={handleRetryProblem}
+              language={language}
+              onLanguageChange={handleLanguageChange}
+              code={code}
+              onCodeChange={handleCodeChange}
+              executionState={executionState}
+              isRunning={isRunning}
+              isSubmitting={isSubmitting}
+              onRun={handleRunCode}
+              onSubmit={handleSubmitCode}
+              onOpenHistory={() => setIsHistoryOpen(true)}
+              autoSaveStatus={autoSaveStatus}
+              theme={theme}
+              // AURA Integration Props
+              isAuraOpen={isAuraOpen}
+              onToggleAura={() => setIsAuraOpen((prev) => !prev)}
+              socketHook={socketHook}
+              webRtcHook={webRtcHook}
+              incomingSessionRequest={incomingSessionRequest}
+              onAcceptSessionRequest={handleAcceptSessionRequest}
+              onDeclineSessionRequest={handleDeclineSessionRequest}
+              alerts={alerts}
+              onDismissAlert={dismissAlert}
+              onAiTurnUsed={setAiTurnsUsed}
+              highlighterHook={highlighterHook}
+              user={user}
+            />
+          </div>
+
+          {/* 2. Dashboard View */}
+          {currentView === 'dashboard' && (
+            <DashboardView
+              user={user}
+              onNavigateToWorkspace={() => handleChangeView('workspace')}
+              selectedSlug={selectedSlug}
+            />
+          )}
+
+          {/* 3. Leaderboard View */}
+          {currentView === 'leaderboard' && (
+            <LeaderboardView
+              user={user}
+              onNavigateToWorkspace={() => handleChangeView('workspace')}
+            />
+          )}
+
+          {/* 4. Admin Problem Manager View */}
+          {currentView === 'admin' && (
+            <AdminProblemManagerView
+              user={user}
+              onNavigateToWorkspace={() => handleChangeView('workspace')}
+            />
+          )}
+        </div>
       </div>
-
-      {/* 2. Dashboard View */}
-      {currentView === 'dashboard' && (
-        <DashboardView
-          user={user}
-          onNavigateToWorkspace={() => {
-            setCurrentView('workspace');
-            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
-          }}
-          selectedSlug={selectedSlug}
-        />
-      )}
-
-      {/* 3. Leaderboard View */}
-      {currentView === 'leaderboard' && (
-        <LeaderboardView
-          user={user}
-          onNavigateToWorkspace={() => {
-            setCurrentView('workspace');
-            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
-          }}
-        />
-      )}
-
-      {/* 4. Admin Problem Manager View */}
-      {currentView === 'admin' && (
-        <AdminProblemManagerView
-          user={user}
-          onNavigateToWorkspace={() => {
-            setCurrentView('workspace');
-            setTimeout(() => window.dispatchEvent(new Event('resize')), 50);
-          }}
-        />
-      )}
       <SubmissionHistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}

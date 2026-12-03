@@ -98,7 +98,7 @@ export default function DpTableVisualizer({ stepData, items = [], capacity = 5 }
               const itemLabel = r === 0 ? 'Base 0' : (items[r - 1]?.name || `i=${r}`);
 
               return (
-                <tr key={r} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
+                <tr key={r} style={{ borderBottom: '1px solid var(--border-color)' }}>
                   <td
                     style={{
                       padding: '6px 10px',
@@ -120,13 +120,13 @@ export default function DpTableVisualizer({ stepData, items = [], capacity = 5 }
                     let cellColor = val > 0 ? 'var(--text-primary)' : 'var(--text-muted)';
 
                     if (isActive) {
-                      cellBg = 'rgba(99, 102, 241, 0.35)';
+                      cellBg = 'var(--accent-color)';
                       cellBorder = '2px solid var(--accent-color)';
                       cellColor = '#ffffff';
                     } else if (isDependent) {
                       cellBg = 'rgba(245, 158, 11, 0.2)';
                       cellBorder = '2px dashed #f59e0b';
-                      cellColor = '#fbbf24';
+                      cellColor = 'var(--badge-warning-text)';
                     } else if (val > 0) {
                       cellBg = 'rgba(16, 185, 129, 0.08)';
                     }

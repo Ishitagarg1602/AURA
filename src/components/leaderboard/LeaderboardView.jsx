@@ -44,23 +44,19 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
   const getTierColor = (tier) => {
     switch (tier?.toUpperCase()) {
       case 'DIAMOND':
-        return { bg: 'rgba(56, 189, 248, 0.15)', text: '#38bdf8', border: 'rgba(56, 189, 248, 0.3)' };
+        return { bg: 'var(--accent-light)', text: 'var(--accent-color)', border: 'rgba(99, 102, 241, 0.25)' };
       case 'PLATINUM':
-        return { bg: 'rgba(168, 85, 247, 0.15)', text: '#a855f7', border: 'rgba(168, 85, 247, 0.3)' };
+        return { bg: 'var(--bg-tertiary)', text: 'var(--text-primary)', border: 'var(--border-strong)' };
       case 'GOLD':
-        return { bg: 'rgba(234, 179, 8, 0.15)', text: '#eab308', border: 'rgba(234, 179, 8, 0.3)' };
+        return { bg: 'var(--badge-warning-bg)', text: 'var(--badge-warning-text)', border: 'var(--badge-warning-border)' };
       case 'SILVER':
       default:
-        return { bg: 'rgba(148, 163, 184, 0.15)', text: '#94a3b8', border: 'rgba(148, 163, 184, 0.3)' };
+        return { bg: 'var(--bg-tertiary)', text: 'var(--text-secondary)', border: 'var(--border-color)' };
     }
   };
 
-  const getRankMedal = (rank) => {
-    if (rank === 1) return '🥇';
-    if (rank === 2) return '🥈';
-    if (rank === 3) return '🥉';
-    return `#${rank}`;
-  };
+  const stripBadgeEmoji = (label = '') =>
+    String(label).replace(/^[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/gu, '').trim();
 
   return (
     <div
@@ -85,9 +81,8 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
         }}
       >
         <div>
-          <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span>🏆</span>
-            <span>AURA Global Leaderboard</span>
+          <h2 style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            AURA Global Leaderboard
           </h2>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
             Rankings calibrated by Problems Solved, Independence Score, and Continuous Streaks
@@ -106,9 +101,9 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
           }}
         >
           {[
-            { id: 'global', label: 'Global Ranking', icon: '🌍' },
-            { id: 'weekly', label: 'Weekly Contenders', icon: '⚡' },
-            { id: 'friends', label: 'Friends Network', icon: '👥' }
+            { id: 'global', label: 'Global Ranking' },
+            { id: 'weekly', label: 'Weekly Contenders' },
+            { id: 'friends', label: 'Friends Network' }
           ].map((tab) => {
             const isActive = filterType === tab.id;
             return (
@@ -118,7 +113,6 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
                   padding: '6px 14px',
                   borderRadius: '7px',
                   border: 'none',
@@ -127,11 +121,9 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                   fontSize: '0.8rem',
                   fontWeight: isActive ? 700 : 500,
                   cursor: 'pointer',
-                  boxShadow: isActive ? '0 2px 8px rgba(99, 102, 241, 0.35)' : 'none',
                   transition: 'all 0.15s ease'
                 }}
               >
-                <span>{tab.icon}</span>
                 <span>{tab.label}</span>
               </button>
             );
@@ -143,34 +135,33 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
       {userRank && (
         <div
           style={{
-            backgroundColor: 'rgba(99, 102, 241, 0.08)',
-            border: '1.5px solid var(--accent-color)',
-            borderRadius: '14px',
+            backgroundColor: 'var(--accent-light)',
+            border: '1px solid var(--accent-color)',
+            borderRadius: '12px',
             padding: '16px 22px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: '14px',
-            boxShadow: '0 4px 18px rgba(99, 102, 241, 0.12)'
+            gap: '14px'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <div
               style={{
-                width: '44px',
-                height: '44px',
+                width: '40px',
+                height: '40px',
                 borderRadius: '50%',
-                background: 'var(--aura-gradient)',
+                backgroundColor: 'var(--accent-color)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: '1.2rem',
+                fontSize: '0.95rem',
                 color: '#fff',
-                fontWeight: 800
+                fontWeight: 700
               }}
             >
-              {userRank.rank <= 3 ? getRankMedal(userRank.rank) : `#${userRank.rank}`}
+              {userRank.rank}
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -181,17 +172,18 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                   style={{
                     fontSize: '0.68rem',
                     padding: '2px 8px',
-                    backgroundColor: 'var(--badge-success-bg)',
-                    color: 'var(--badge-success-text)',
+                    backgroundColor: 'var(--bg-secondary)',
+                    color: 'var(--accent-color)',
+                    border: '1px solid var(--border-color)',
                     borderRadius: '10px',
-                    fontWeight: 700
+                    fontWeight: 600
                   }}
                 >
                   {userRank.percentile || 'Top 1%'}
                 </span>
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                {userRank.badge} • Tier: <strong style={{ color: '#10b981' }}>{userRank.tier}</strong>
+                {stripBadgeEmoji(userRank.badge)} • Tier: <strong style={{ color: 'var(--text-primary)' }}>{userRank.tier}</strong>
               </div>
             </div>
           </div>
@@ -203,7 +195,7 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
             </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Solved</div>
-              <strong style={{ color: '#10b981', fontSize: '0.98rem' }}>{userRank.problemsSolved}</strong>
+              <strong style={{ color: 'var(--text-primary)', fontSize: '0.98rem' }}>{userRank.problemsSolved}</strong>
             </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Independence</div>
@@ -211,7 +203,7 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
             </div>
             <div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Streak</div>
-              <strong style={{ color: '#f59e0b', fontSize: '0.98rem' }}>🔥 {userRank.streakDays}d</strong>
+              <strong style={{ color: 'var(--text-primary)', fontSize: '0.98rem' }}>{userRank.streakDays}d</strong>
             </div>
           </div>
         </div>
@@ -222,9 +214,8 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
         style={{
           backgroundColor: 'var(--bg-secondary)',
           border: '1px solid var(--border-color)',
-          borderRadius: '16px',
-          overflow: 'hidden',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          borderRadius: '12px',
+          overflow: 'hidden'
         }}
       >
         {isLoading ? (
@@ -234,7 +225,7 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
         ) : error ? (
           <div style={{ padding: '36px', textAlign: 'center' }}>
             <div style={{ color: 'var(--badge-error-text)', fontSize: '0.9rem', marginBottom: '12px' }}>
-              ⚠️ {error}
+              {error}
             </div>
             <button
               onClick={() => fetchLeaderboard(filterType)}
@@ -278,8 +269,8 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                       key={item.userId}
                       style={{
                         borderBottom: '1px solid var(--border-color)',
-                        backgroundColor: isCurrentUser ? 'rgba(99, 102, 241, 0.08)' : 'transparent',
-                        fontWeight: isCurrentUser ? 700 : 500,
+                        backgroundColor: isCurrentUser ? 'var(--accent-light)' : 'transparent',
+                        fontWeight: isCurrentUser ? 600 : 500,
                         transition: 'background-color 0.15s ease'
                       }}
                       onMouseEnter={(e) => {
@@ -290,12 +281,15 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                       }}
                     >
                       {/* Rank Column */}
-                      <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '0.95rem' }}>
-                        {item.rank <= 3 ? (
-                          <span style={{ fontSize: '1.2rem' }}>{getRankMedal(item.rank)}</span>
-                        ) : (
-                          <span style={{ color: 'var(--text-muted)', fontWeight: 700 }}>#{item.rank}</span>
-                        )}
+                      <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '0.88rem' }}>
+                        <span
+                          style={{
+                            color: item.rank <= 3 || isCurrentUser ? 'var(--accent-color)' : 'var(--text-muted)',
+                            fontWeight: 700
+                          }}
+                        >
+                          {item.rank}
+                        </span>
                       </td>
 
                       {/* Coder Avatar & Info */}
@@ -333,20 +327,20 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                               )}
                             </div>
                             <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                              @{item.username} • {item.badge}
+                              @{item.username} • {stripBadgeEmoji(item.badge)}
                             </div>
                           </div>
                         </div>
                       </td>
 
                       {/* Score */}
-                      <td style={{ padding: '12px 16px', color: '#38bdf8', fontWeight: 800 }}>
+                      <td style={{ padding: '12px 16px', color: 'var(--text-primary)', fontWeight: 700 }}>
                         {item.score?.toLocaleString()} pts
                       </td>
 
                       {/* Problems Solved */}
-                      <td style={{ padding: '12px 16px', color: 'var(--text-primary)' }}>
-                        <strong style={{ color: '#10b981' }}>{item.problemsSolved}</strong> solved
+                      <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>
+                        <strong style={{ color: 'var(--text-primary)' }}>{item.problemsSolved}</strong> solved
                       </td>
 
                       {/* Independence Rate */}
@@ -360,7 +354,8 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                               flex: 1,
                               maxWidth: '80px',
                               height: '6px',
-                              backgroundColor: 'rgba(255,255,255,0.08)',
+                              backgroundColor: 'var(--bg-tertiary)',
+                              border: '1px solid var(--border-color)',
                               borderRadius: '3px',
                               overflow: 'hidden'
                             }}
@@ -369,7 +364,7 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                               style={{
                                 height: '100%',
                                 width: `${Math.min(100, item.independenceRate || 0)}%`,
-                                backgroundColor: item.independenceRate >= 90 ? '#10b981' : item.independenceRate >= 80 ? '#38bdf8' : '#f59e0b',
+                                backgroundColor: 'var(--accent-color)',
                                 borderRadius: '3px'
                               }}
                             />
@@ -378,8 +373,8 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                       </td>
 
                       {/* Streak */}
-                      <td style={{ padding: '12px 16px', color: '#f59e0b' }}>
-                        🔥 {item.streakDays} days
+                      <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>
+                        {item.streakDays} days
                       </td>
 
                       {/* Tier Badge */}
@@ -387,12 +382,12 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
                         <span
                           style={{
                             fontSize: '0.7rem',
-                            padding: '3px 8px',
+                            padding: '2px 8px',
                             backgroundColor: tierStyle.bg,
                             color: tierStyle.text,
                             border: `1px solid ${tierStyle.border}`,
                             borderRadius: '6px',
-                            fontWeight: 700
+                            fontWeight: 600
                           }}
                         >
                           {item.tier}

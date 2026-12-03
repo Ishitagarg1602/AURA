@@ -87,7 +87,7 @@ export default function BstVisualizer({ stepData }) {
               stroke = '#10b981';
               textColor = '#34d399';
             } else if (isActive) {
-              fill = 'rgba(99, 102, 241, 0.35)';
+              fill = 'var(--accent-color)';
               stroke = 'var(--accent-color)';
               textColor = '#ffffff';
             } else if (isInPath) {

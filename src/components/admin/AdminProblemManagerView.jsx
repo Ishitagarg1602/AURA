@@ -149,14 +149,14 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
 
       setProblemFeedback({
         type: 'success',
-        message: `✓ Problem '${payload.title}' (${payload.slug}) successfully created in dataset!`
+        message: `Problem '${payload.title}' (${payload.slug}) successfully created in dataset.`
       });
 
       // Refresh problem catalog
       fetchAdminProblems();
       setActiveTab('catalog');
     } catch (err) {
-      setProblemFeedback({ type: 'error', message: `⚠️ ${err.message}` });
+      setProblemFeedback({ type: 'error', message: err.message });
     } finally {
       setIsSubmittingProblem(false);
     }
@@ -201,12 +201,12 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
 
       setTestcaseFeedback({
         type: 'success',
-        message: `✓ ${data.message} Total now: ${data.sampleCount} sample, ${data.hiddenCount} hidden.`
+        message: `${data.message} Total now: ${data.sampleCount} sample, ${data.hiddenCount} hidden.`
       });
 
       fetchAdminProblems();
     } catch (err) {
-      setTestcaseFeedback({ type: 'error', message: `⚠️ ${err.message}` });
+      setTestcaseFeedback({ type: 'error', message: err.message });
     } finally {
       setIsUploadingTestCases(false);
     }
@@ -245,19 +245,19 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-              ⚙️ Admin Problem & System Manager
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <h2 style={{ fontSize: '1.35rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              Admin Problem & System Manager
             </h2>
             <span
               style={{
                 fontSize: '0.68rem',
                 padding: '2px 8px',
-                backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                backgroundColor: 'var(--accent-light)',
                 color: 'var(--accent-color)',
-                borderRadius: '12px',
-                fontWeight: 700,
-                border: '1px solid rgba(99, 102, 241, 0.3)'
+                borderRadius: '10px',
+                fontWeight: 600,
+                border: '1px solid rgba(99, 102, 241, 0.25)'
               }}
             >
               AUTHORIZED: {user?.role || 'Lead Architect'}
@@ -280,9 +280,9 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
           }}
         >
           {[
-            { id: 'catalog', label: 'Problem Catalog', icon: '📋' },
-            { id: 'add', label: 'Add Problem', icon: '➕' },
-            { id: 'testcases', label: 'Upload Testcases', icon: '🧪' }
+            { id: 'catalog', label: 'Problem Catalog' },
+            { id: 'add', label: 'Add Problem' },
+            { id: 'testcases', label: 'Upload Testcases' }
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -292,7 +292,6 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
                   padding: '6px 14px',
                   borderRadius: '7px',
                   border: 'none',
@@ -301,11 +300,9 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
                   fontSize: '0.8rem',
                   fontWeight: isActive ? 700 : 500,
                   cursor: 'pointer',
-                  boxShadow: isActive ? '0 2px 8px rgba(99, 102, 241, 0.35)' : 'none',
                   transition: 'all 0.15s ease'
                 }}
               >
-                <span>{tab.icon}</span>
                 <span>{tab.label}</span>
               </button>
             );
@@ -322,12 +319,11 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '12px',
             padding: '20px 24px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
-            boxShadow: '0 2px 12px rgba(0,0,0,0.1)'
+            gap: '16px'
           }}
         >
           {/* Catalog Search & Filters Bar */}
@@ -382,7 +378,7 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
             </div>
           ) : error ? (
             <div style={{ padding: '24px', textAlign: 'center', color: 'var(--badge-error-text)' }}>
-              ⚠️ {error}
+              {error}
             </div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
@@ -437,10 +433,10 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
                         <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>
                           {prob.category || 'Algorithms'}
                         </td>
-                        <td style={{ padding: '10px 14px', textAlign: 'center', color: '#10b981', fontWeight: 600 }}>
+                        <td style={{ padding: '10px 14px', textAlign: 'center', color: 'var(--text-primary)', fontWeight: 600 }}>
                           {prob.sampleTestCasesCount || 1}
                         </td>
-                        <td style={{ padding: '10px 14px', textAlign: 'center', color: '#6366f1', fontWeight: 600 }}>
+                        <td style={{ padding: '10px 14px', textAlign: 'center', color: 'var(--text-primary)', fontWeight: 600 }}>
                           {prob.hiddenTestCasesCount || 0}
                         </td>
                         <td style={{ padding: '10px 14px' }}>
@@ -480,12 +476,11 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '12px',
             padding: '24px 28px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
-            boxShadow: '0 2px 12px rgba(0,0,0,0.1)'
+            gap: '20px'
           }}
         >
           <div>
@@ -832,8 +827,7 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
                 fontSize: '0.86rem',
                 fontWeight: 700,
                 cursor: isSubmittingProblem ? 'not-allowed' : 'pointer',
-                opacity: isSubmittingProblem ? 0.7 : 1,
-                boxShadow: '0 2px 10px rgba(99, 102, 241, 0.35)'
+                opacity: isSubmittingProblem ? 0.7 : 1
               }}
             >
               {isSubmittingProblem ? 'Creating Problem...' : 'Create Problem in Dataset'}
@@ -848,12 +842,11 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '12px',
             padding: '24px 28px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '20px',
-            boxShadow: '0 2px 12px rgba(0,0,0,0.1)'
+            gap: '20px'
           }}
         >
           <div>
@@ -941,8 +934,7 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
                 fontSize: '0.86rem',
                 fontWeight: 700,
                 cursor: isUploadingTestCases ? 'not-allowed' : 'pointer',
-                opacity: isUploadingTestCases ? 0.7 : 1,
-                boxShadow: '0 2px 10px rgba(99, 102, 241, 0.35)'
+                opacity: isUploadingTestCases ? 0.7 : 1
               }}
             >
               {isUploadingTestCases ? 'Uploading Test Cases...' : 'Upload Test Cases'}

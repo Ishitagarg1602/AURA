@@ -1,6 +1,71 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import TestCaseResultBadges from './TestCaseResultBadges';
-import StatusBadge from '../common/StatusBadge';
+
+const BADGE_TONES = {
+  success: {
+    bg: 'var(--badge-success-bg)',
+    color: 'var(--badge-success-text)',
+    border: 'var(--badge-success-border)'
+  },
+  error: {
+    bg: 'var(--badge-error-bg)',
+    color: 'var(--badge-error-text)',
+    border: 'var(--badge-error-border)'
+  },
+  warning: {
+    bg: 'var(--badge-warning-bg)',
+    color: 'var(--badge-warning-text)',
+    border: 'var(--badge-warning-border)'
+  },
+  neutral: {
+    bg: 'var(--bg-tertiary)',
+    color: 'var(--text-secondary)',
+    border: 'var(--border-color)'
+  }
+};
+
+function formatMemory(memoryKb) {
+  return memoryKb >= 1024 ? `${(memoryKb / 1024).toFixed(1)} MB` : `${memoryKb} KB`;
+}
+
+function getHeaderVerdict(verdict, isSubmission) {
+  if (!verdict) return null;
+
+  if (!isSubmission) {
+    switch (verdict) {
+      case 'ACCEPTED':
+        return { label: 'Passed', ...BADGE_TONES.success };
+      case 'COMPILATION_ERROR':
+        return { label: 'Compilation Error', ...BADGE_TONES.error };
+      case 'RUNTIME_ERROR':
+        return { label: 'Runtime Error', ...BADGE_TONES.error };
+      case 'TIME_LIMIT_EXCEEDED':
+        return { label: 'Time Limit Exceeded', ...BADGE_TONES.warning };
+      case 'MEMORY_LIMIT_EXCEEDED':
+        return { label: 'Memory Limit Exceeded', ...BADGE_TONES.warning };
+      case 'WRONG_ANSWER':
+      default:
+        return { label: 'Failed', ...BADGE_TONES.error };
+    }
+  }
+
+  switch (verdict) {
+    case 'ACCEPTED':
+      return { label: 'Accepted', ...BADGE_TONES.success };
+    case 'WRONG_ANSWER':
+      return { label: 'Wrong Answer', ...BADGE_TONES.error };
+    case 'COMPILATION_ERROR':
+      return { label: 'Compilation Error', ...BADGE_TONES.error };
+    case 'TIME_LIMIT_EXCEEDED':
+      return { label: 'Time Limit Exceeded', ...BADGE_TONES.warning };
+    case 'MEMORY_LIMIT_EXCEEDED':
+      return { label: 'Memory Limit Exceeded', ...BADGE_TONES.warning };
+    case 'RUNTIME_ERROR':
+      return { label: 'Runtime Error', ...BADGE_TONES.error };
+    default:
+      return { label: verdict, ...BADGE_TONES.neutral };
+  }
+}
 
 export default function ExecutionConsole({
   executionState,
@@ -8,6 +73,10 @@ export default function ExecutionConsole({
   isSubmitting = false
 }) {
   const [selectedCaseIdx, setSelectedCaseIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedCaseIdx(0);
+  }, [executionState]);
 
   const {
     type = 'run',
@@ -24,10 +93,10 @@ export default function ExecutionConsole({
     submittedAt,
     testCaseResults = [],
     compilerOutput,
+    message,
     independenceScore,
     independenceGrade,
-    independenceBreakdown,
-    hintTierUsed
+    independenceBreakdown
   } = executionState || {};
 
   const executionTimeMs = rawRuntime !== undefined ? rawRuntime : (fallbackRuntime !== undefined ? fallbackRuntime : 0);
@@ -38,8 +107,79 @@ export default function ExecutionConsole({
   const isCompilationError = verdict === 'COMPILATION_ERROR';
   const isSubmission = type === 'submit' || !!submissionId;
   const activeCase = testCaseResults[selectedCaseIdx] || testCaseResults[0];
-
   const isLoading = isRunning || isSubmitting;
+
+  const headerVerdict = getHeaderVerdict(verdict, isSubmission);
+  const hasDiagnosticOutput = Boolean(compilerOutput && compilerOutput.trim().length > 0);
+  const isDiagnosticError =
+    isCompilationError ||
+    verdict === 'RUNTIME_ERROR' ||
+    verdict === 'TIME_LIMIT_EXCEEDED' ||
+    verdict === 'MEMORY_LIMIT_EXCEEDED';
+
+  const diagnosticHeading = isCompilationError
+    ? 'Compiler Diagnostic'
+    : (isDiagnosticError ? 'Diagnostic Output' : 'Compiler Warnings');
+
+  const showSubmissionMessage = Boolean(
+    message &&
+    message.trim().length > 0 &&
+    headerVerdict &&
+    message.trim().toLowerCase() !== headerVerdict.label.toLowerCase()
+  );
+
+  const preBlockStyle = {
+    backgroundColor: 'var(--bg-secondary)',
+    border: '1px solid var(--border-color)',
+    borderRadius: '4px',
+    padding: '8px 10px',
+    fontSize: '0.78rem',
+    fontFamily: 'monospace',
+    color: 'var(--text-primary)',
+    margin: 0,
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    overflowX: 'auto'
+  };
+
+  const renderDiagnosticSection = () => {
+    if (!hasDiagnosticOutput) return null;
+
+    return (
+      <div>
+        <div style={{
+          fontSize: '0.75rem',
+          fontWeight: 600,
+          color: isDiagnosticError ? 'var(--badge-error-text)' : 'var(--text-secondary)',
+          marginBottom: '4px'
+        }}>
+          {diagnosticHeading}
+        </div>
+        <pre style={{
+          ...preBlockStyle,
+          backgroundColor: 'var(--bg-primary)',
+          border: `1px solid ${isDiagnosticError ? 'var(--badge-error-border)' : 'var(--border-color)'}`,
+          color: isDiagnosticError ? 'var(--badge-error-text)' : 'var(--text-primary)',
+          maxHeight: '180px',
+          overflowY: 'auto'
+        }}>
+          {compilerOutput}
+        </pre>
+      </div>
+    );
+  };
+
+  const getIndependenceTone = (score) => {
+    if (score >= 90) return BADGE_TONES.success;
+    if (score >= 75) {
+      return {
+        bg: 'var(--accent-light)',
+        color: 'var(--accent-color)',
+        border: 'var(--border-focus)'
+      };
+    }
+    return BADGE_TONES.warning;
+  };
 
   return (
     <div style={{
@@ -48,21 +188,23 @@ export default function ExecutionConsole({
       flexDirection: 'column',
       backgroundColor: 'var(--bg-secondary)',
       borderTop: '1px solid var(--border-color)',
-      overflow: 'hidden'
+      overflow: 'hidden',
+      minWidth: 0
     }}>
       {/* Console Header Bar */}
       <div style={{
-        padding: '8px 16px',
+        padding: '8px 14px',
         backgroundColor: 'var(--bg-secondary)',
         borderBottom: '1px solid var(--border-color)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: '8px'
+        gap: '8px',
+        flexShrink: 0
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
+          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
             Execution Console
           </span>
 
@@ -73,9 +215,9 @@ export default function ExecutionConsole({
               fontWeight: 600,
               padding: '2px 6px',
               borderRadius: '3px',
-              backgroundColor: isSubmission ? 'rgba(99, 102, 241, 0.15)' : 'var(--bg-tertiary)',
+              backgroundColor: isSubmission ? 'var(--accent-light)' : 'var(--bg-tertiary)',
               color: isSubmission ? 'var(--accent-color)' : 'var(--text-secondary)',
-              border: `1px solid ${isSubmission ? 'rgba(99, 102, 241, 0.3)' : 'var(--border-color)'}`
+              border: `1px solid ${isSubmission ? 'var(--border-focus)' : 'var(--border-color)'}`
             }}>
               {isSubmission ? 'Official Submission' : 'Sample Run'}
             </span>
@@ -88,15 +230,28 @@ export default function ExecutionConsole({
             </span>
           )}
 
-          {/* Verdict Status Badge */}
-          {!isLoading && verdict && (
-            <StatusBadge verdict={verdict} />
+          {/* Single Overall Verdict */}
+          {!isLoading && headerVerdict && (
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '2px 8px',
+              borderRadius: '4px',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              backgroundColor: headerVerdict.bg,
+              color: headerVerdict.color,
+              border: `1px solid ${headerVerdict.border}`,
+              letterSpacing: '0.01em'
+            }}>
+              {headerVerdict.label}
+            </span>
           )}
         </div>
 
         {/* Execution Metrics (Time & Memory) */}
         {!isLoading && executionState && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
             {executionTimeMs !== undefined && (
               <span>
                 Runtime: <strong style={{ color: 'var(--text-primary)' }}>{executionTimeMs} ms</strong>
@@ -104,9 +259,7 @@ export default function ExecutionConsole({
             )}
             {memoryUsedKb !== undefined && memoryUsedKb > 0 && (
               <span>
-                Memory: <strong style={{ color: 'var(--text-primary)' }}>
-                  {memoryUsedKb >= 1024 ? `${(memoryUsedKb / 1024).toFixed(1)} MB` : `${memoryUsedKb} KB`}
-                </strong>
+                Memory: <strong style={{ color: 'var(--text-primary)' }}>{formatMemory(memoryUsedKb)}</strong>
               </span>
             )}
           </div>
@@ -114,7 +267,7 @@ export default function ExecutionConsole({
       </div>
 
       {/* Main Console Content Body */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+      <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '10px 14px', minWidth: 0 }}>
         {/* Loading State */}
         {isLoading && (
           <div style={{
@@ -123,7 +276,7 @@ export default function ExecutionConsole({
             justifyContent: 'center',
             height: '100%',
             color: 'var(--text-secondary)',
-            fontSize: '0.85rem',
+            fontSize: '0.84rem',
             fontStyle: 'italic'
           }}>
             {isSubmitting
@@ -140,7 +293,8 @@ export default function ExecutionConsole({
             justifyContent: 'center',
             height: '100%',
             color: 'var(--text-secondary)',
-            fontSize: '0.85rem'
+            fontSize: '0.84rem',
+            textAlign: 'center'
           }}>
             Click "Run Code" to test sample cases, or "Submit Code" to evaluate against the full test suite.
           </div>
@@ -148,112 +302,80 @@ export default function ExecutionConsole({
 
         {/* SUBMISSION RESULT VIEW */}
         {!isLoading && executionState && isSubmission && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+            {/* Compact Submission Summary */}
             <div style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '6px',
-              padding: '16px',
               display: 'flex',
-              flexDirection: 'column',
-              gap: '12px'
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px 16px',
+              padding: '8px 12px',
+              backgroundColor: 'var(--bg-primary)',
+              borderRadius: '6px',
+              border: '1px solid var(--border-color)',
+              fontSize: '0.78rem'
             }}>
-              {/* Submission Score & Verdict Headline */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '2px' }}>
-                    Submission Verdict
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {verdict}
-                    </span>
-                    <StatusBadge verdict={verdict} />
-                  </div>
-                </div>
-
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '2px' }}>
-                    Test Suite Pass Rate
-                  </div>
-                  <div style={{
-                    fontSize: '1.1rem',
-                    fontWeight: 700,
-                    color: passedCount === totalTestCases && totalTestCases > 0 ? 'var(--badge-success-text)' : 'var(--badge-error-text)'
-                  }}>
-                    {passedCount} / {totalTestCases} Test Cases Passed
-                  </div>
-                </div>
+              <div>
+                <span style={{ color: 'var(--text-secondary)' }}>Test Cases: </span>
+                <strong style={{
+                  color: passedCount === totalTestCases && totalTestCases > 0
+                    ? 'var(--badge-success-text)'
+                    : 'var(--badge-error-text)'
+                }}>
+                  {passedCount}/{totalTestCases}
+                </strong>
               </div>
-
-              {/* Submission Metadata details */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                gap: '10px',
-                padding: '10px 12px',
-                backgroundColor: 'var(--bg-secondary)',
-                borderRadius: '4px',
-                border: '1px solid var(--border-color)',
-                fontSize: '0.8rem'
-              }}>
-                <div>
-                  <span style={{ color: 'var(--text-secondary)' }}>Submission ID: </span>
-                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{submissionId || 'N/A'}</strong>
-                </div>
-                {submittedAt && (
-                  <div>
-                    <span style={{ color: 'var(--text-secondary)' }}>Submitted: </span>
-                    <strong style={{ color: 'var(--text-primary)' }}>{new Date(submittedAt).toLocaleTimeString()}</strong>
-                  </div>
-                )}
-                <div>
-                  <span style={{ color: 'var(--text-secondary)' }}>Runtime: </span>
-                  <strong style={{ color: 'var(--text-primary)' }}>{executionTimeMs} ms</strong>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--text-secondary)' }}>Memory: </span>
-                  <strong style={{ color: 'var(--text-primary)' }}>
-                    {memoryUsedKb >= 1024 ? `${(memoryUsedKb / 1024).toFixed(1)} MB` : `${memoryUsedKb} KB`}
-                  </strong>
-                </div>
+              <div>
+                <span style={{ color: 'var(--text-secondary)' }}>Submission ID: </span>
+                <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{submissionId || 'N/A'}</strong>
               </div>
+              {submittedAt && (
+                <div>
+                  <span style={{ color: 'var(--text-secondary)' }}>Submitted: </span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{new Date(submittedAt).toLocaleTimeString()}</strong>
+                </div>
+              )}
+            </div>
 
-              {/* Informative Verdict Explanation */}
+            {showSubmissionMessage && (
               <div style={{
-                fontSize: '0.85rem',
+                fontSize: '0.8rem',
                 color: 'var(--text-primary)',
-                lineHeight: '1.5',
-                padding: '8px 12px',
+                lineHeight: '1.45',
+                padding: '8px 10px',
                 borderRadius: '4px',
                 backgroundColor: verdict === 'ACCEPTED' ? 'var(--badge-success-bg)' : 'var(--badge-error-bg)',
                 border: `1px solid ${verdict === 'ACCEPTED' ? 'var(--badge-success-border)' : 'var(--badge-error-border)'}`
               }}>
-                {verdict === 'ACCEPTED' && 'All secret test cases evaluated and passed successfully! Excellent work.'}
-                {verdict === 'WRONG_ANSWER' && 'Your solution produced an incorrect result on one or more hidden test cases.'}
-                {verdict === 'COMPILATION_ERROR' && 'The submitted solution encountered a compiler error during test suite evaluation.'}
-                {verdict === 'TIME_LIMIT_EXCEEDED' && 'The submitted code exceeded the CPU execution time limit (2.0s) on secret test cases.'}
-                {verdict === 'RUNTIME_ERROR' && 'A runtime exception or non-zero process exit occurred during evaluation.'}
+                {message}
               </div>
+            )}
 
-              {/* Official Independence Score Card I(S) */}
-              {independenceScore !== undefined && (
+            {renderDiagnosticSection()}
+
+            {/* Independence Score I(S) */}
+            {independenceScore !== undefined && (() => {
+              const gradeTone = getIndependenceTone(independenceScore);
+              return (
                 <div style={{
-                  padding: '14px 16px',
-                  borderRadius: '10px',
-                  backgroundColor: 'var(--bg-secondary)',
+                  padding: '10px 12px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--bg-primary)',
                   border: '1px solid var(--border-color)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '12px',
-                  background: 'linear-gradient(180deg, rgba(99, 102, 241, 0.08) 0%, rgba(19, 20, 28, 0.4) 100%)'
+                  gap: '10px'
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '1.2rem' }}>🏆</span>
-                      <div>
-                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                          Independence Score: <span style={{ color: 'var(--accent-color)', fontSize: '1.05rem', fontWeight: 800 }}>{independenceScore} / 100</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <span style={{ fontSize: '1.05rem' }} aria-hidden="true">🏆</span>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          Independence Score:{' '}
+                          <span style={{ color: 'var(--accent-color)', fontSize: '0.95rem', fontWeight: 700 }}>
+                            {independenceScore} / 100
+                          </span>
                         </div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
                           Quantifies autonomous problem-solving performance across hint, chat, and alert usage.
@@ -261,29 +383,27 @@ export default function ExecutionConsole({
                       </div>
                     </div>
 
-                    {/* Grade Badge */}
                     <span style={{
-                      padding: '4px 12px',
-                      borderRadius: '20px',
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      backgroundColor: independenceScore >= 90 ? 'rgba(16, 185, 129, 0.15)' : (independenceScore >= 75 ? 'rgba(59, 130, 246, 0.15)' : 'rgba(245, 158, 11, 0.15)'),
-                      color: independenceScore >= 90 ? '#34d399' : (independenceScore >= 75 ? '#60a5fa' : '#fbbf24'),
-                      border: `1px solid ${independenceScore >= 90 ? 'rgba(16, 185, 129, 0.3)' : (independenceScore >= 75 ? 'rgba(59, 130, 246, 0.3)' : 'rgba(245, 158, 11, 0.3)')}`
+                      padding: '3px 10px',
+                      borderRadius: '4px',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      backgroundColor: gradeTone.bg,
+                      color: gradeTone.color,
+                      border: `1px solid ${gradeTone.border}`
                     }}>
                       {independenceGrade || (independenceScore >= 90 ? 'Autonomous Master' : (independenceScore >= 75 ? 'Guided Explorer' : 'Scaffolded Learner'))}
                     </span>
                   </div>
 
-                  {/* Score Breakdown Pills */}
                   {independenceBreakdown && (
                     <div style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
                       gap: '8px',
                       paddingTop: '8px',
-                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                      fontSize: '0.75rem'
+                      borderTop: '1px solid var(--border-color)',
+                      fontSize: '0.74rem'
                     }}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Base Score</span>
@@ -291,218 +411,125 @@ export default function ExecutionConsole({
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Hint Ladder Penalty</span>
-                        <strong style={{ color: independenceBreakdown.hintPenalty > 0 ? '#f87171' : 'var(--text-secondary)' }}>
+                        <strong style={{ color: independenceBreakdown.hintPenalty > 0 ? 'var(--badge-error-text)' : 'var(--text-secondary)' }}>
                           {independenceBreakdown.hintPenalty > 0 ? `-${independenceBreakdown.hintPenalty} pts` : '0 pts'}
                         </strong>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>AI Socratic Turns</span>
-                        <strong style={{ color: independenceBreakdown.aiTurnPenalty > 0 ? '#f87171' : 'var(--text-secondary)' }}>
+                        <strong style={{ color: independenceBreakdown.aiTurnPenalty > 0 ? 'var(--badge-error-text)' : 'var(--text-secondary)' }}>
                           {independenceBreakdown.aiTurnPenalty > 0 ? `-${independenceBreakdown.aiTurnPenalty} pts` : '0 pts'}
                         </strong>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Unresolved Alerts</span>
-                        <strong style={{ color: independenceBreakdown.alertPenalty > 0 ? '#f87171' : 'var(--text-secondary)' }}>
+                        <strong style={{ color: independenceBreakdown.alertPenalty > 0 ? 'var(--badge-error-text)' : 'var(--text-secondary)' }}>
                           {independenceBreakdown.alertPenalty > 0 ? `-${independenceBreakdown.alertPenalty} pts` : '0 pts'}
                         </strong>
                       </div>
                     </div>
                   )}
                 </div>
-              )}
-
-              {/* Compiler diagnostic if present */}
-              {compilerOutput && compilerOutput.trim().length > 0 && (
-                <div style={{ marginTop: '4px' }}>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--badge-error-text)', marginBottom: '4px' }}>
-                    Compiler Diagnostic:
-                  </div>
-                  <pre style={{
-                    backgroundColor: 'var(--bg-secondary)',
-                    border: '1px solid var(--badge-error-border)',
-                    color: 'var(--badge-error-text)',
-                    padding: '8px 12px',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
-                    fontFamily: 'monospace',
-                    margin: 0,
-                    whiteSpace: 'pre-wrap',
-                    maxHeight: '160px',
-                    overflowY: 'auto'
-                  }}>
-                    {compilerOutput}
-                  </pre>
-                </div>
-              )}
-            </div>
+              );
+            })()}
           </div>
         )}
 
         {/* RUN RESULT VIEW (SAMPLE TEST CASES) */}
         {!isLoading && executionState && !isSubmission && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {/* Primary & Sole Compiler Output Banner */}
-            {compilerOutput && compilerOutput.trim().length > 0 && (
-              <div>
-                <div style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  color: isCompilationError ? 'var(--badge-error-text)' : 'var(--text-secondary)',
-                  marginBottom: '6px'
-                }}>
-                  {isCompilationError ? 'Compilation Error Output:' : 'Compiler Warnings:'}
-                </div>
-                <pre style={{
-                  backgroundColor: 'var(--bg-primary)',
-                  border: `1px solid ${isCompilationError ? 'var(--badge-error-border)' : 'var(--border-color)'}`,
-                  color: isCompilationError ? 'var(--badge-error-text)' : 'var(--text-primary)',
-                  padding: '10px 14px',
-                  borderRadius: '6px',
-                  fontSize: '0.8rem',
-                  fontFamily: 'monospace',
-                  whiteSpace: 'pre-wrap',
-                  maxHeight: '180px',
-                  overflowY: 'auto'
-                }}>
-                  {compilerOutput}
-                </pre>
-              </div>
-            )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
+            {renderDiagnosticSection()}
 
-            {/* Test Case Badges / Tabs */}
-            {testCaseResults.length > 0 && (
-              <div>
+            {/* Test Case Navigation & Details (omitted when compilation failed before running cases) */}
+            {!(isCompilationError && hasDiagnosticOutput) && testCaseResults.length > 0 && (
+              <>
                 <TestCaseResultBadges
                   results={testCaseResults}
                   selectedIndex={selectedCaseIdx}
                   onSelect={setSelectedCaseIdx}
                 />
-              </div>
-            )}
 
-            {/* Active Test Case Detail Card */}
-            {activeCase && (
-              <div style={{
-                backgroundColor: 'var(--bg-primary)',
-                border: '1px solid var(--border-color)',
-                borderRadius: '6px',
-                padding: '14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px'
-              }}>
-                {/* Test Case Sub-header */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Test Case {activeCase.testCaseIndex || selectedCaseIdx + 1}
-                    </span>
-                    <span style={{
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      backgroundColor: activeCase.passed ? 'var(--badge-success-bg)' : 'var(--badge-error-bg)',
-                      color: activeCase.passed ? 'var(--badge-success-text)' : 'var(--badge-error-text)',
-                      border: `1px solid ${activeCase.passed ? 'var(--badge-success-border)' : 'var(--badge-error-border)'}`
-                    }}>
-                      {activeCase.passed ? 'Passed' : 'Failed'}
-                    </span>
-                  </div>
-
-                  {(activeCase.executionTimeMs !== undefined || activeCase.memoryUsedKb !== undefined) && (
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                      {activeCase.executionTimeMs !== undefined && `${activeCase.executionTimeMs} ms`}
-                      {activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0 && ` | ${activeCase.memoryUsedKb} KB`}
-                    </span>
-                  )}
-                </div>
-
-                {/* Input */}
-                <div>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Input:
-                  </span>
-                  <pre style={{
-                    backgroundColor: 'var(--bg-secondary)',
-                    padding: '8px 12px',
-                    borderRadius: '4px',
+                {activeCase && (
+                  <div style={{
+                    backgroundColor: 'var(--bg-primary)',
                     border: '1px solid var(--border-color)',
-                    fontSize: '0.8rem',
-                    fontFamily: 'monospace',
-                    color: 'var(--text-primary)',
-                    margin: 0,
-                    whiteSpace: 'pre-wrap'
+                    borderRadius: '6px',
+                    padding: '10px 12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    minWidth: 0
                   }}>
-                    {activeCase.input || '<empty>'}
-                  </pre>
-                </div>
+                    {/* Test Case Header */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Test Case {activeCase.testCaseIndex || selectedCaseIdx + 1}
+                      </span>
 
-                {/* Expected Output vs Actual Output */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                  <div>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Expected Output:
-                    </span>
-                    <pre style={{
-                      backgroundColor: 'var(--bg-secondary)',
-                      padding: '8px 12px',
-                      borderRadius: '4px',
-                      border: '1px solid var(--border-color)',
-                      fontSize: '0.8rem',
-                      fontFamily: 'monospace',
-                      color: 'var(--text-primary)',
-                      margin: 0,
-                      whiteSpace: 'pre-wrap'
-                    }}>
-                      {activeCase.expectedOutput}
-                    </pre>
-                  </div>
+                      {(activeCase.executionTimeMs !== undefined || (activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0)) && (
+                        <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                          {activeCase.executionTimeMs !== undefined && `${activeCase.executionTimeMs} ms`}
+                          {activeCase.executionTimeMs !== undefined && activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0 && ' | '}
+                          {activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0 && formatMemory(activeCase.memoryUsedKb)}
+                        </span>
+                      )}
+                    </div>
 
-                  <div>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                      Actual Output:
-                    </span>
-                    <pre style={{
-                      backgroundColor: 'var(--bg-secondary)',
-                      padding: '8px 12px',
-                      borderRadius: '4px',
-                      border: `1px solid ${activeCase.passed ? 'var(--border-color)' : 'var(--badge-error-border)'}`,
-                      fontSize: '0.8rem',
-                      fontFamily: 'monospace',
-                      color: isCompilationError ? 'var(--text-secondary)' : (activeCase.passed ? 'var(--text-primary)' : 'var(--badge-error-text)'),
-                      fontStyle: isCompilationError ? 'italic' : 'normal',
-                      margin: 0,
-                      whiteSpace: 'pre-wrap'
-                    }}>
-                      {isCompilationError ? '<Compilation failed: see diagnostic above>' : (activeCase.actualOutput || '<empty>')}
-                    </pre>
-                  </div>
-                </div>
+                    {/* Input */}
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                        Input
+                      </span>
+                      <pre style={preBlockStyle}>
+                        {activeCase.input || '<empty>'}
+                      </pre>
+                    </div>
 
-                {/* Standard Error (stderr) */}
-                {!isCompilationError && activeCase.stderr && activeCase.stderr.trim().length > 0 && (
-                  <div>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--badge-error-text)', display: 'block', marginBottom: '4px' }}>
-                      Standard Error (stderr):
-                    </span>
-                    <pre style={{
-                      backgroundColor: 'var(--badge-error-bg)',
-                      border: '1px solid var(--badge-error-border)',
-                      color: 'var(--badge-error-text)',
-                      padding: '8px 12px',
-                      borderRadius: '4px',
-                      fontSize: '0.75rem',
-                      fontFamily: 'monospace',
-                      margin: 0,
-                      whiteSpace: 'pre-wrap'
-                    }}>
-                      {activeCase.stderr}
-                    </pre>
+                    {/* Expected Output vs Actual Output */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', minWidth: 0 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                          Expected Output
+                        </span>
+                        <pre style={preBlockStyle}>
+                          {activeCase.expectedOutput}
+                        </pre>
+                      </div>
+
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                          Actual Output
+                        </span>
+                        <pre style={{
+                          ...preBlockStyle,
+                          border: `1px solid ${activeCase.passed ? 'var(--border-color)' : 'var(--badge-error-border)'}`,
+                          color: activeCase.passed ? 'var(--text-primary)' : 'var(--badge-error-text)'
+                        }}>
+                          {activeCase.actualOutput || '<empty>'}
+                        </pre>
+                      </div>
+                    </div>
+
+                    {/* Standard Error (stderr) */}
+                    {activeCase.stderr && activeCase.stderr.trim().length > 0 && (
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ fontSize: '0.74rem', color: 'var(--badge-error-text)', display: 'block', marginBottom: '3px' }}>
+                          Diagnostic Output
+                        </span>
+                        <pre style={{
+                          ...preBlockStyle,
+                          backgroundColor: 'var(--badge-error-bg)',
+                          border: '1px solid var(--badge-error-border)',
+                          color: 'var(--badge-error-text)',
+                          fontSize: '0.75rem'
+                        }}>
+                          {activeCase.stderr}
+                        </pre>
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
+              </>
             )}
           </div>
         )}

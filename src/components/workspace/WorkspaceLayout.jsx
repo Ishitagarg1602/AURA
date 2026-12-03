@@ -43,6 +43,7 @@ export default function WorkspaceLayout({
   onRun = () => {},
   onSubmit = () => {},
   onOpenHistory = () => {},
+  autoSaveStatus = 'Saved',
   theme = 'dark',
   // AURA Integration Props (Person 1)
   isAuraOpen = true,
@@ -55,7 +56,6 @@ export default function WorkspaceLayout({
   alerts = [],
   onDismissAlert = () => {},
   onAiTurnUsed = () => {},
-  onOpenVisualizer = () => {},
   highlighterHook = null,
   user = null
 }) {
@@ -225,7 +225,9 @@ export default function WorkspaceLayout({
       style={{
         display: 'flex',
         flex: 1,
-        height: 'calc(100vh - 48px)',
+        width: '100%',
+        minWidth: 0,
+        height: '100%',
         overflow: 'hidden',
         position: 'relative'
       }}
@@ -300,30 +302,33 @@ export default function WorkspaceLayout({
           }}
         >
           <LanguageSelector language={language} onLanguageChange={onLanguageChange} />
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onClick={onOpenVisualizer}
-              aria-label="Open Algorithm Visualizer"
-              title="Open Graphical Learning UI Algorithm Visualizer"
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {/* AutoSave Status Indicator */}
+            <div
               style={{
-                display: 'inline-flex',
+                display: 'flex',
                 alignItems: 'center',
-                gap: '5px',
-                padding: '6px 14px',
-                background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%)',
-                color: 'var(--accent-color)',
-                border: '1px solid rgba(99, 102, 241, 0.4)',
-                borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                boxShadow: '0 2px 8px rgba(99, 102, 241, 0.15)',
-                transition: 'all 0.15s ease'
+                gap: '6px',
+                fontSize: '0.78rem',
+                color:
+                  autoSaveStatus === 'Saving...'
+                    ? 'var(--accent-color)'
+                    : autoSaveStatus === 'Saved'
+                    ? 'var(--badge-success-text)'
+                    : 'var(--text-secondary)',
+                fontWeight: 500,
+                transition: 'color 0.2s ease',
+                marginRight: '4px'
               }}
             >
-              <span>📊</span>
-              <span>Visualize</span>
-            </button>
+              {autoSaveStatus === 'Saving...' && (
+                <span style={{ fontSize: '0.65rem', color: 'var(--accent-color)' }}>●</span>
+              )}
+              {autoSaveStatus === 'Saved' && (
+                <span style={{ fontSize: '0.75rem', color: 'var(--badge-success-text)' }}>✓</span>
+              )}
+              <span>{autoSaveStatus}</span>
+            </div>
             <button
               onClick={onOpenHistory}
               aria-label="Open Submission History"
@@ -342,7 +347,6 @@ export default function WorkspaceLayout({
                 fontWeight: 600
               }}
             >
-              <span>🕒</span>
               <span>History</span>
             </button>
             <button

@@ -18,6 +18,47 @@ function getUserCollabColor(userId) {
   return COLLAB_COLORS[Math.abs(hash) % COLLAB_COLORS.length];
 }
 
+function defineAuraMonacoThemes(monaco) {
+  if (!monaco?.editor) return;
+  monaco.editor.defineTheme('aura-dark', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#1C1C1C',
+      'editorGutter.background': '#1C1C1C',
+      'editorLineNumber.foreground': '#7A7A7A',
+      'editorLineNumber.activeForeground': '#E4E2DF',
+      'editor.lineHighlightBackground': '#262626',
+      'editor.selectionBackground': '#7062B544',
+      'editor.inactiveSelectionBackground': '#7062B526',
+      'editorWidget.background': '#262626',
+      'editorWidget.border': '#3A3A3A',
+      'editorHoverWidget.background': '#262626',
+      'editorHoverWidget.border': '#3A3A3A'
+    }
+  });
+
+  monaco.editor.defineTheme('aura-light', {
+    base: 'vs',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#FAF8F3',
+      'editorGutter.background': '#F4F1EB',
+      'editorLineNumber.foreground': '#7C776F',
+      'editorLineNumber.activeForeground': '#292825',
+      'editor.lineHighlightBackground': '#EDE9E2',
+      'editor.selectionBackground': '#6655A533',
+      'editor.inactiveSelectionBackground': '#6655A51F',
+      'editorWidget.background': '#FAF8F3',
+      'editorWidget.border': '#DDD8CE',
+      'editorHoverWidget.background': '#FAF8F3',
+      'editorHoverWidget.border': '#DDD8CE'
+    }
+  });
+}
+
 export default function CodeEditorPane({
   language = 'JAVA',
   code = '',
@@ -38,7 +79,7 @@ export default function CodeEditorPane({
   user = null
 }) {
   const monacoLanguage = language === 'JAVA' ? 'java' : 'cpp';
-  const monacoTheme = theme === 'dark' ? 'vs-dark' : 'vs';
+  const monacoTheme = theme === 'dark' ? 'aura-dark' : 'aura-light';
 
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
@@ -80,6 +121,8 @@ export default function CodeEditorPane({
 
   // Set up editor instance and listeners on mount
   const handleEditorDidMount = (editor, monaco) => {
+    defineAuraMonacoThemes(monaco);
+    monaco.editor.setTheme(monacoTheme);
     editorRef.current = editor;
     monacoRef.current = monaco;
     window.__auraEditor = editor;
@@ -526,8 +569,8 @@ export default function CodeEditorPane({
                   backgroundColor: c.hex,
                   border:
                     currentLineAnnotation?.color === c.color
-                      ? '2px solid #fff'
-                      : '1px solid rgba(255,255,255,0.25)',
+                      ? '2px solid var(--text-primary)'
+                      : '1px solid var(--border-strong)',
                   boxShadow:
                     currentLineAnnotation?.color === c.color
                       ? `0 0 8px ${c.hex}`
@@ -605,6 +648,7 @@ export default function CodeEditorPane({
           language={monacoLanguage}
           value={code}
           theme={monacoTheme}
+          beforeMount={defineAuraMonacoThemes}
           onMount={handleEditorDidMount}
           onChange={(val) => onCodeChange(val ?? '')}
           options={{

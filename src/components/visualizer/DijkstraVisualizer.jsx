@@ -199,8 +199,8 @@ export default function DijkstraVisualizer({ stepData }) {
                 <tr
                   key={v}
                   style={{
-                    backgroundColor: isCurr ? 'rgba(99, 102, 241, 0.15)' : 'transparent',
-                    borderBottom: '1px solid rgba(255,255,255,0.04)',
+                    backgroundColor: isCurr ? 'var(--accent-light)' : 'transparent',
+                    borderBottom: '1px solid var(--border-color)',
                     transition: 'all 0.2s ease'
                   }}
                 >
@@ -217,7 +217,7 @@ export default function DijkstraVisualizer({ stepData }) {
                         borderRadius: '10px',
                         fontSize: '0.66rem',
                         fontWeight: 600,
-                        backgroundColor: isDone ? 'var(--badge-success-bg)' : isCurr ? 'rgba(99, 102, 241, 0.2)' : 'var(--bg-tertiary)',
+                        backgroundColor: isDone ? 'var(--badge-success-bg)' : isCurr ? 'var(--accent-light)' : 'var(--bg-tertiary)',
                         color: isDone ? 'var(--badge-success-text)' : isCurr ? 'var(--accent-color)' : 'var(--text-muted)'
                       }}
                     >

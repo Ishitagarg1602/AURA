@@ -6,6 +6,8 @@ export default function ChatGPTVoiceOrb({
   isMuted = false,
   audioLevel = 0, // 0 to 100 amplitude
   friendProfile = {},
+  callingLabel = 'Calling friend... waiting to pick up...',
+  callingButtonText = 'Calling...',
   onToggleMute = () => {},
   onEndCall = () => {},
   onStartCall = () => {}
@@ -25,17 +27,16 @@ export default function ChatGPTVoiceOrb({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '28px 16px',
+        padding: '24px 16px',
         backgroundColor: 'var(--bg-secondary)',
-        borderRadius: '16px',
+        borderRadius: '14px',
         border: '1px solid var(--border-color)',
         position: 'relative',
         overflow: 'hidden',
-        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
-        minHeight: '320px'
+        minHeight: '310px'
       }}
     >
-      {/* Background Animated Gradient Backdrop */}
+      {/* Subtle Ambient Backdrop */}
       <div
         style={{
           position: 'absolute',
@@ -44,8 +45,8 @@ export default function ChatGPTVoiceOrb({
           right: 0,
           bottom: 0,
           background: isCallActive
-            ? 'radial-gradient(circle at center, rgba(99, 102, 241, 0.15) 0%, rgba(16, 185, 129, 0.08) 50%, transparent 70%)'
-            : 'radial-gradient(circle at center, rgba(99, 102, 241, 0.08) 0%, transparent 70%)',
+            ? 'radial-gradient(circle at center, var(--accent-light) 0%, transparent 65%)'
+            : 'none',
           pointerEvents: 'none',
           zIndex: 0
         }}
@@ -59,16 +60,16 @@ export default function ChatGPTVoiceOrb({
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: '24px',
+          gap: '20px',
           width: '100%'
         }}
       >
-        {/* ChatGPT Style Circular Voice Orb */}
+        {/* Circular Voice Orb */}
         <div
           style={{
             position: 'relative',
-            width: '140px',
-            height: '140px',
+            width: '132px',
+            height: '132px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center'
@@ -81,10 +82,10 @@ export default function ChatGPTVoiceOrb({
               width: '100%',
               height: '100%',
               borderRadius: '50%',
-              border: isCallActive ? '2px solid rgba(99, 102, 241, 0.4)' : '1px dashed var(--border-color)',
-              transform: `scale(${isCallActive ? orbScale * 1.25 : 1})`,
+              border: isCallActive ? '1.5px solid var(--accent-color)' : '1px dashed var(--border-color)',
+              transform: `scale(${isCallActive ? orbScale * 1.22 : 1})`,
               transition: 'transform 0.08s ease-out, opacity 0.15s ease',
-              opacity: isCallActive ? 0.6 : 0.2
+              opacity: isCallActive ? 0.45 : 0.25
             }}
           />
 
@@ -95,32 +96,35 @@ export default function ChatGPTVoiceOrb({
               width: '100%',
               height: '100%',
               borderRadius: '50%',
-              border: isCallActive ? '2px solid rgba(16, 185, 129, 0.5)' : '1px solid transparent',
-              transform: `scale(${isCallActive ? orbScale * 1.5 : 1})`,
+              border: isCallActive ? '1px solid var(--accent-color)' : '1px solid transparent',
+              transform: `scale(${isCallActive ? orbScale * 1.44 : 1})`,
               transition: 'transform 0.12s ease-out, opacity 0.15s ease',
-              opacity: isCallActive ? 0.4 : 0
+              opacity: isCallActive ? 0.22 : 0
             }}
           />
 
-          {/* Core Glowing Orb */}
+          {/* Core Orb */}
           <div
             style={{
-              width: '110px',
-              height: '110px',
+              width: '108px',
+              height: '108px',
               borderRadius: '50%',
               background: isCallActive
                 ? isMuted
-                  ? 'linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)'
-                  : 'linear-gradient(135deg, #6366f1 0%, #10b981 50%, #ec4899 100%)'
+                  ? '#b87424'
+                  : 'var(--aura-gradient)'
                 : isCalling
-                ? 'linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%)'
-                : 'linear-gradient(135deg, #475569 0%, #1e293b 100%)',
+                ? 'var(--accent-color)'
+                : 'var(--bg-tertiary)',
+              border: !isCallActive && !isCalling ? '2px solid var(--border-strong)' : 'none',
               transform: `scale(${isCallActive ? orbScale : 1})`,
               boxShadow: isCallActive
-                ? `0 0 ${glowRadius}px rgba(99, 102, 241, 0.6), 0 0 ${glowRadius * 1.5}px rgba(16, 185, 129, 0.4)`
+                ? isMuted
+                  ? '0 0 12px rgba(184, 116, 36, 0.25)'
+                  : `0 0 ${Math.round(glowRadius * 0.45)}px rgba(112, 98, 181, 0.35)`
                 : isCalling
-                ? '0 0 30px rgba(59, 130, 246, 0.5)'
-                : '0 0 15px rgba(0, 0, 0, 0.3)',
+                ? '0 0 14px rgba(112, 98, 181, 0.28)'
+                : '0 2px 8px rgba(0, 0, 0, 0.12)',
               transition: 'transform 0.08s ease-out, box-shadow 0.1s ease',
               display: 'flex',
               alignItems: 'center',
@@ -129,18 +133,17 @@ export default function ChatGPTVoiceOrb({
               overflow: 'hidden'
             }}
           >
-            {/* Friend Avatar inside orb core */}
+            {/* Avatar inside orb core */}
             <img
               src={friendAvatar}
               alt={friendName}
               style={{
-                width: '74px',
-                height: '74px',
+                width: '72px',
+                height: '72px',
                 borderRadius: '50%',
                 objectFit: 'cover',
-                border: '3px solid rgba(255, 255, 255, 0.85)',
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)',
-                opacity: isMuted ? 0.6 : 0.95
+                border: '2px solid var(--bg-secondary)',
+                opacity: isMuted ? 0.65 : 0.95
               }}
             />
           </div>
@@ -150,7 +153,7 @@ export default function ChatGPTVoiceOrb({
         <div style={{ textAlign: 'center' }}>
           <div
             style={{
-              fontSize: '1rem',
+              fontSize: '0.96rem',
               fontWeight: 700,
               color: 'var(--text-primary)',
               display: 'flex',
@@ -167,6 +170,7 @@ export default function ChatGPTVoiceOrb({
                   padding: '2px 8px',
                   backgroundColor: isMuted ? 'var(--badge-warning-bg)' : 'var(--badge-success-bg)',
                   color: isMuted ? 'var(--badge-warning-text)' : 'var(--badge-success-text)',
+                  border: `1px solid ${isMuted ? 'var(--badge-warning-border)' : 'var(--badge-success-border)'}`,
                   borderRadius: '12px',
                   fontWeight: 600
                 }}
@@ -188,11 +192,11 @@ export default function ChatGPTVoiceOrb({
               ? isMuted
                 ? 'Your microphone is muted'
                 : normalizedLevel > 15
-                ? '● Speaking now...'
+                ? 'Speaking now...'
                 : 'Listening in real-time...'
               : isCalling
-              ? 'Calling friend... waiting to pick up...'
-              : 'Start a ChatGPT-style live voice conversation with zero delay'}
+              ? callingLabel
+              : 'Start a live voice conversation with zero delay'}
           </p>
         </div>
 
@@ -214,7 +218,7 @@ export default function ChatGPTVoiceOrb({
                   style={{
                     width: '3px',
                     height: `${barHeight}px`,
-                    backgroundColor: isMuted ? 'var(--text-muted)' : '#10b981',
+                    backgroundColor: isMuted ? 'var(--text-muted)' : 'var(--accent-color)',
                     borderRadius: '2px',
                     transition: 'height 0.08s ease'
                   }}
@@ -225,14 +229,14 @@ export default function ChatGPTVoiceOrb({
         )}
 
         {/* Voice Controls Action Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '6px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px' }}>
           {isCallActive ? (
             <>
               {/* Mute / Unmute Button */}
               <button
                 onClick={onToggleMute}
                 style={{
-                  padding: '10px 18px',
+                  padding: '9px 16px',
                   backgroundColor: isMuted ? 'var(--badge-warning-bg)' : 'var(--bg-tertiary)',
                   color: isMuted ? 'var(--badge-warning-text)' : 'var(--text-primary)',
                   border: isMuted ? '1px solid var(--badge-warning-border)' : '1px solid var(--border-color)',
@@ -243,7 +247,6 @@ export default function ChatGPTVoiceOrb({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
                   transition: 'all 0.15s ease'
                 }}
               >
@@ -271,14 +274,14 @@ export default function ChatGPTVoiceOrb({
                 )}
               </button>
 
-              {/* End Call Button */}
+              {/* End Call Button (softened crimson retaining destructive meaning) */}
               <button
                 onClick={onEndCall}
                 style={{
-                  padding: '10px 20px',
-                  backgroundColor: '#ef4444',
+                  padding: '9px 18px',
+                  backgroundColor: '#c94a4a',
                   color: '#ffffff',
-                  border: 'none',
+                  border: '1px solid rgba(201, 74, 74, 0.45)',
                   borderRadius: '24px',
                   fontSize: '0.82rem',
                   fontWeight: 700,
@@ -286,7 +289,6 @@ export default function ChatGPTVoiceOrb({
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  boxShadow: '0 4px 14px rgba(239, 68, 68, 0.4)',
                   transition: 'all 0.15s ease'
                 }}
               >
@@ -302,26 +304,25 @@ export default function ChatGPTVoiceOrb({
               onClick={onStartCall}
               disabled={isCalling}
               style={{
-                padding: '12px 24px',
-                backgroundColor: '#10b981',
+                padding: '10px 22px',
+                backgroundColor: 'var(--accent-color)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '24px',
-                fontSize: '0.88rem',
+                fontSize: '0.86rem',
                 fontWeight: 700,
                 cursor: isCalling ? 'not-allowed' : 'pointer',
                 opacity: isCalling ? 0.7 : 1,
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
-                boxShadow: '0 4px 16px rgba(16, 185, 129, 0.4)',
                 transition: 'all 0.15s ease'
               }}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
               </svg>
-              <span>{isCalling ? 'Calling...' : 'Start Voice Call'}</span>
+              <span>{isCalling ? callingButtonText : 'Start Voice Call'}</span>
             </button>
           )}
         </div>

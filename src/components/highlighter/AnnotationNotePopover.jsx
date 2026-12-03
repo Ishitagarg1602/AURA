@@ -45,7 +45,7 @@ export default function AnnotationNotePopover({
         border: '1px solid var(--border-color)',
         borderRadius: '10px',
         padding: '12px',
-        boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45), 0 0 14px rgba(99, 102, 241, 0.2)',
+        boxShadow: 'var(--shadow-dropdown)',
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',

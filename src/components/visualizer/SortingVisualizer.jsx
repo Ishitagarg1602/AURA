@@ -73,15 +73,15 @@ export default function SortingVisualizer({ stepData }) {
             barBorder = '#ef4444';
             textColor = '#f87171';
           } else if (isCompared) {
-            barBg = 'rgba(245, 158, 11, 0.3)';
+            barBg = 'rgba(245, 158, 11, 0.28)';
             barBorder = '#f59e0b';
-            textColor = '#fbbf24';
+            textColor = 'var(--badge-warning-text)';
           } else if (isPivot) {
-            barBg = 'rgba(99, 102, 241, 0.35)';
+            barBg = 'rgba(112, 98, 181, 0.28)';
             barBorder = 'var(--accent-color)';
-            textColor = '#ffffff';
+            textColor = 'var(--text-primary)';
           } else if (!isInRange) {
-            barBg = 'rgba(255, 255, 255, 0.03)';
+            barBg = 'var(--bg-secondary)';
             barBorder = 'transparent';
             textColor = 'var(--text-muted)';
           }
@@ -119,7 +119,7 @@ export default function SortingVisualizer({ stepData }) {
                   backgroundColor: barBg,
                   border: `2px solid ${barBorder}`,
                   borderRadius: '6px 6px 0 0',
-                  boxShadow: isCompared || isSwapped || isPivot ? '0 0 12px rgba(99, 102, 241, 0.25)' : 'none',
+                  boxShadow: isCompared || isSwapped || isPivot ? 'var(--aura-glow)' : 'none',
                   transition: 'all 0.25s ease'
                 }}
               />

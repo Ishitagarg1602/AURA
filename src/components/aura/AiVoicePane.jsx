@@ -502,6 +502,8 @@ export default function AiVoicePane({
           isMuted={isMuted}
           audioLevel={audioLevel}
           friendProfile={{ fullName: 'AURA Socratic Partner', avatar: null }}
+          callingLabel="Thinking..."
+          callingButtonText="Thinking..."
           onToggleMute={() => setIsMuted(m => !m)}
           onEndCall={stopLiveCall}
           onStartCall={() => startLiveVadCall(null)}
@@ -534,23 +536,71 @@ export default function AiVoicePane({
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center', width: '100%', maxWidth: '340px' }}>
         {!isCallLive && !wakeArmed && (
-          <button onClick={startWakeStandby} style={{ padding: '7px 14px', fontSize: '0.76rem', fontWeight: 700, backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: '20px', cursor: 'pointer' }}>
-            🎙️ Arm Mic ("Hi AURA")
+          <button
+            onClick={startWakeStandby}
+            style={{
+              padding: '7px 14px',
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              backgroundColor: 'var(--accent-color)',
+              color: 'var(--accent-text)',
+              border: 'none',
+              borderRadius: '20px',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+            <span>Arm Mic ("Hi AURA")</span>
           </button>
         )}
         {isCallLive && (
-          <>
-            <button onClick={() => interruptAiSpeech(true)} style={{ padding: '7px 12px', fontSize: '0.76rem', fontWeight: 600, backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '20px', cursor: 'pointer' }}>
-              ✋ Stop Speaking
-            </button>
-            <button onClick={stopLiveCall} style={{ padding: '7px 14px', fontSize: '0.76rem', fontWeight: 700, backgroundColor: '#ef4444', color: '#fff', border: 'none', borderRadius: '20px', cursor: 'pointer' }}>
-              End Call
-            </button>
-          </>
+          <button
+            onClick={() => interruptAiSpeech(true)}
+            style={{
+              padding: '7px 12px',
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              backgroundColor: 'var(--bg-tertiary)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '20px',
+              cursor: 'pointer'
+            }}
+          >
+            Stop Speaking
+          </button>
         )}
 
-        <button onClick={toggleScreenWatch} style={{ padding: '6px 12px', fontSize: '0.74rem', fontWeight: 600, borderRadius: '18px', border: '1px solid var(--border-color)', backgroundColor: isScreenActive ? 'rgba(99, 102, 241, 0.18)' : 'var(--bg-tertiary)', color: isScreenActive ? 'var(--accent-color)' : 'var(--text-secondary)', cursor: 'pointer' }}>
-          {isScreenActive ? '👁️ Watching Screen' : '🖥️ See My Screen'}
+        <button
+          onClick={toggleScreenWatch}
+          style={{
+            padding: '6px 12px',
+            fontSize: '0.74rem',
+            fontWeight: 600,
+            borderRadius: '18px',
+            border: `1px solid ${isScreenActive ? 'var(--accent-color)' : 'var(--border-color)'}`,
+            backgroundColor: isScreenActive ? 'var(--accent-light)' : 'var(--bg-tertiary)',
+            color: isScreenActive ? 'var(--accent-color)' : 'var(--text-secondary)',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px'
+          }}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+            <line x1="12" y1="17" x2="12" y2="21"></line>
+          </svg>
+          <span>{isScreenActive ? 'Watching Screen' : 'See My Screen'}</span>
         </button>
       </div>
 
@@ -563,7 +613,7 @@ export default function AiVoicePane({
 
       {replyText && (
         <div style={{ width: '100%', maxWidth: '340px', padding: '12px 14px', backgroundColor: 'var(--bg-primary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', fontSize: '0.82rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--accent-color)', fontWeight: 700, marginBottom: '6px' }}>🤖 AURA Socratic Partner</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--accent-color)', fontWeight: 700, marginBottom: '6px' }}>AURA Socratic Partner</div>
           <div style={{ whiteSpace: 'pre-wrap' }}>{replyText}</div>
         </div>
       )}

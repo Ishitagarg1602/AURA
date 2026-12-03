@@ -55,8 +55,9 @@ export default function RecursionTreeVisualizer({ stepData, nodes = [], edges = 
                 style={{
                   padding: '2px 8px',
                   borderRadius: '12px',
-                  backgroundColor: i === stack.length - 1 ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-                  color: '#ffffff',
+                  backgroundColor: i === stack.length - 1 ? 'var(--accent-color)' : 'var(--bg-secondary)',
+                  border: i === stack.length - 1 ? 'none' : '1px solid var(--border-color)',
+                  color: i === stack.length - 1 ? '#ffffff' : 'var(--text-primary)',
                   fontWeight: 700,
                   fontSize: '0.68rem',
                   fontFamily: 'monospace'
@@ -123,7 +124,7 @@ export default function RecursionTreeVisualizer({ stepData, nodes = [], edges = 
             let textColor = 'var(--text-primary)';
 
             if (isActive) {
-              bg = 'rgba(99, 102, 241, 0.4)';
+              bg = 'var(--accent-color)';
               stroke = 'var(--accent-color)';
               textColor = '#ffffff';
             } else if (isCompleted) {
@@ -169,7 +170,7 @@ export default function RecursionTreeVisualizer({ stepData, nodes = [], edges = 
           <span style={{ color: 'var(--text-secondary)' }}>Pending Call</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <div style={{ width: '12px', height: '12px', borderRadius: '3px', backgroundColor: 'rgba(99, 102, 241, 0.4)', border: '2px solid var(--accent-color)' }} />
+          <div style={{ width: '12px', height: '12px', borderRadius: '3px', backgroundColor: 'var(--accent-color)', border: '2px solid var(--accent-color)' }} />
           <span style={{ color: 'var(--text-secondary)' }}>Active Frame (On Stack)</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

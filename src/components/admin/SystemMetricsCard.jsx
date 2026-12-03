@@ -43,7 +43,7 @@ export default function SystemMetricsCard() {
   if (error && !metrics) {
     return (
       <div style={{ padding: '16px', backgroundColor: 'var(--badge-error-bg)', color: 'var(--badge-error-text)', borderRadius: '10px', fontSize: '0.8rem' }}>
-        ⚠️ {error}
+        {error}
       </div>
     );
   }
@@ -57,12 +57,11 @@ export default function SystemMetricsCard() {
       style={{
         backgroundColor: 'var(--bg-secondary)',
         border: '1px solid var(--border-color)',
-        borderRadius: '16px',
+        borderRadius: '12px',
         padding: '20px 24px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '16px',
-        boxShadow: '0 2px 12px rgba(0,0,0,0.1)'
+        gap: '16px'
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
@@ -72,8 +71,7 @@ export default function SystemMetricsCard() {
               width: '10px',
               height: '10px',
               borderRadius: '50%',
-              backgroundColor: '#10b981',
-              boxShadow: '0 0 8px #10b981'
+              backgroundColor: '#10b981'
             }}
           />
           <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -83,8 +81,9 @@ export default function SystemMetricsCard() {
             style={{
               fontSize: '0.68rem',
               padding: '2px 8px',
-              backgroundColor: 'rgba(16, 185, 129, 0.15)',
-              color: '#10b981',
+              backgroundColor: 'var(--badge-success-bg)',
+              color: 'var(--badge-success-text)',
+              border: '1px solid var(--badge-success-border)',
               borderRadius: '10px',
               fontWeight: 700
             }}
@@ -127,42 +126,42 @@ export default function SystemMetricsCard() {
       >
         <div style={{ backgroundColor: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Dataset Problems</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {telemetry.totalDatasetProblems || 0}
           </div>
         </div>
 
         <div style={{ backgroundColor: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Active Yjs Rooms</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#6366f1', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {telemetry.activeYjsRoomsCount || 0}
           </div>
         </div>
 
         <div style={{ backgroundColor: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Connected Yjs Peers</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {telemetry.totalConnectedYjsPeers || 0}
           </div>
         </div>
 
         <div style={{ backgroundColor: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>WebRTC Calls</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#38bdf8', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {telemetry.activeWebRtcCalls || 0}
           </div>
         </div>
 
         <div style={{ backgroundColor: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Screen Shares</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#f59e0b', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {telemetry.activeScreenShares || 0}
           </div>
         </div>
 
         <div style={{ backgroundColor: 'var(--bg-tertiary)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
           <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>RAM Usage (RSS)</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#ec4899', marginTop: '2px' }}>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {memory.rssMb || 0} MB
           </div>
         </div>

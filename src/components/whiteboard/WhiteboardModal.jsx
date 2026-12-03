@@ -48,10 +48,10 @@ export default function WhiteboardModal({
         style={{
           width: '95vw',
           height: '90vh',
-          backgroundColor: '#0f172a',
+          backgroundColor: 'var(--bg-secondary)',
           borderRadius: '14px',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 40px rgba(99, 102, 241, 0.2)',
+          border: '1px solid var(--border-color)',
+          boxShadow: 'var(--shadow-modal)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',

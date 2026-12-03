@@ -98,7 +98,7 @@ export default function CollaborativeWhiteboard({
     const canvas = new fabric.Canvas(canvasElementRef.current, {
       width,
       height,
-      backgroundColor: '#0f172a',
+      backgroundColor: '#1C1C1C',
       selection: true,
       preserveObjectStacking: true,
       stopContextMenu: true
@@ -172,7 +172,7 @@ export default function CollaborativeWhiteboard({
           isApplyingRemoteRef.current = true;
           fabric.util.enlivenObjects(res.objects, (enlivened) => {
             canvas.clear();
-            canvas.backgroundColor = '#0f172a';
+            canvas.backgroundColor = '#1C1C1C';
             enlivened.forEach((obj) => canvas.add(obj));
             canvas.renderAll();
             isApplyingRemoteRef.current = false;
@@ -563,7 +563,7 @@ export default function CollaborativeWhiteboard({
 
         isApplyingRemoteRef.current = true;
         canvas.clear();
-        canvas.backgroundColor = '#0f172a';
+        canvas.backgroundColor = '#1C1C1C';
         canvas.renderAll();
         undoStackRef.current = [];
         redoStackRef.current = [];
@@ -585,7 +585,7 @@ export default function CollaborativeWhiteboard({
         isApplyingRemoteRef.current = true;
         fabric.util.enlivenObjects(data.fullCanvasState, (enlivened) => {
           canvas.clear();
-          canvas.backgroundColor = '#0f172a';
+          canvas.backgroundColor = '#1C1C1C';
           enlivened.forEach((obj) => canvas.add(obj));
           canvas.renderAll();
           isApplyingRemoteRef.current = false;
@@ -624,7 +624,7 @@ export default function CollaborativeWhiteboard({
     isApplyingRemoteRef.current = true;
     fabric.util.enlivenObjects(previousState, (objects) => {
       canvas.clear();
-      canvas.backgroundColor = '#0f172a';
+      canvas.backgroundColor = '#1C1C1C';
       objects.forEach((o) => canvas.add(o));
       canvas.renderAll();
       isApplyingRemoteRef.current = false;
@@ -655,7 +655,7 @@ export default function CollaborativeWhiteboard({
     isApplyingRemoteRef.current = true;
     fabric.util.enlivenObjects(nextState, (objects) => {
       canvas.clear();
-      canvas.backgroundColor = '#0f172a';
+      canvas.backgroundColor = '#1C1C1C';
       objects.forEach((o) => canvas.add(o));
       canvas.renderAll();
       isApplyingRemoteRef.current = false;
@@ -706,7 +706,7 @@ export default function CollaborativeWhiteboard({
     saveStateToUndo();
 
     canvas.clear();
-    canvas.backgroundColor = '#0f172a';
+    canvas.backgroundColor = '#1C1C1C';
     canvas.renderAll();
 
     if (sendWhiteboardClear && sessionId) {
@@ -775,7 +775,7 @@ export default function CollaborativeWhiteboard({
         flexDirection: 'column',
         width: '100%',
         height: '100%',
-        backgroundColor: '#0f172a',
+        backgroundColor: 'var(--bg-primary)',
         borderRadius: isExpanded ? '0' : '10px',
         border: isExpanded ? 'none' : '1px solid var(--border-color)',
         overflow: 'hidden',
@@ -792,9 +792,9 @@ export default function CollaborativeWhiteboard({
           flexWrap: 'wrap',
           gap: '8px',
           padding: '8px 12px',
-          backgroundColor: '#1e293b',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-          color: '#f8fafc',
+          backgroundColor: 'var(--bg-secondary)',
+          borderBottom: '1px solid var(--border-color)',
+          color: 'var(--text-primary)',
           zIndex: 10
         }}
       >
@@ -808,9 +808,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'select' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'select' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'select' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'select' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -831,9 +831,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'pen' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'pen' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'pen' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'pen' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -854,9 +854,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'rect' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'rect' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'rect' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'rect' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -877,9 +877,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'circle' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'circle' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'circle' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'circle' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -900,9 +900,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'line' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'line' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'line' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'line' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -923,9 +923,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'arrow' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'arrow' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'arrow' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'arrow' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -946,9 +946,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'text' ? 'var(--accent-color)' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'text' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'text' ? 'var(--accent-color)' : 'var(--bg-tertiary)',
+              color: activeTool === 'text' ? 'var(--accent-text)' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -969,9 +969,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'sticky' ? '#eab308' : 'rgba(255, 255, 255, 0.08)',
-              color: activeTool === 'sticky' ? '#0f172a' : '#fff',
+              border: activeTool === 'sticky' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'sticky' ? '#eab308' : 'var(--bg-tertiary)',
+              color: activeTool === 'sticky' ? '#1C1C1C' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -992,9 +992,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '6px 10px',
               borderRadius: '6px',
-              border: 'none',
-              backgroundColor: activeTool === 'eraser' ? '#ef4444' : 'rgba(255, 255, 255, 0.08)',
-              color: '#fff',
+              border: activeTool === 'eraser' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTool === 'eraser' ? '#ef4444' : 'var(--bg-tertiary)',
+              color: activeTool === 'eraser' ? '#ffffff' : 'var(--text-primary)',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -1022,7 +1022,7 @@ export default function CollaborativeWhiteboard({
                   height: '18px',
                   borderRadius: '50%',
                   backgroundColor: color,
-                  border: selectedColor === color ? '2px solid #fff' : '1px solid rgba(255, 255, 255, 0.2)',
+                  border: selectedColor === color ? '2px solid var(--text-primary)' : '1px solid var(--border-strong)',
                   cursor: 'pointer',
                   transform: selectedColor === color ? 'scale(1.2)' : 'scale(1)',
                   transition: 'all 0.15s ease'
@@ -1052,7 +1052,8 @@ export default function CollaborativeWhiteboard({
             style={{
               display: 'flex',
               alignItems: 'center',
-              backgroundColor: 'rgba(255, 255, 255, 0.06)',
+              backgroundColor: 'var(--bg-tertiary)',
+              border: '1px solid var(--border-color)',
               borderRadius: '6px',
               padding: '2px 4px',
               gap: '3px'
@@ -1066,7 +1067,7 @@ export default function CollaborativeWhiteboard({
                 style={{
                   padding: '3px 6px',
                   backgroundColor: strokeWidth === w ? 'var(--accent-color)' : 'transparent',
-                  color: '#fff',
+                  color: strokeWidth === w ? 'var(--accent-text)' : 'var(--text-secondary)',
                   border: 'none',
                   borderRadius: '4px',
                   fontSize: '0.68rem',
@@ -1091,9 +1092,10 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '5px 8px',
               borderRadius: '4px',
-              border: 'none',
-              backgroundColor: canUndo ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.03)',
-              color: canUndo ? '#fff' : 'rgba(255, 255, 255, 0.3)',
+              border: '1px solid var(--border-color)',
+              backgroundColor: 'var(--bg-tertiary)',
+              color: canUndo ? 'var(--text-primary)' : 'var(--text-muted)',
+              opacity: canUndo ? 1 : 0.45,
               cursor: canUndo ? 'pointer' : 'not-allowed',
               fontSize: '0.74rem'
             }}
@@ -1110,9 +1112,10 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '5px 8px',
               borderRadius: '4px',
-              border: 'none',
-              backgroundColor: canRedo ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.03)',
-              color: canRedo ? '#fff' : 'rgba(255, 255, 255, 0.3)',
+              border: '1px solid var(--border-color)',
+              backgroundColor: 'var(--bg-tertiary)',
+              color: canRedo ? 'var(--text-primary)' : 'var(--text-muted)',
+              opacity: canRedo ? 1 : 0.45,
               cursor: canRedo ? 'pointer' : 'not-allowed',
               fontSize: '0.74rem'
             }}
@@ -1129,9 +1132,9 @@ export default function CollaborativeWhiteboard({
               style={{
                 padding: '5px 8px',
                 borderRadius: '4px',
-                border: 'none',
-                backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                color: '#ef4444',
+                border: '1px solid var(--badge-error-border)',
+                backgroundColor: 'var(--badge-error-bg)',
+                color: 'var(--badge-error-text)',
                 cursor: 'pointer',
                 fontSize: '0.74rem',
                 fontWeight: 600
@@ -1149,9 +1152,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '5px 8px',
               borderRadius: '4px',
-              border: 'none',
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              color: '#f87171',
+              border: '1px solid var(--badge-error-border)',
+              backgroundColor: 'var(--badge-error-bg)',
+              color: 'var(--badge-error-text)',
               cursor: 'pointer',
               fontSize: '0.74rem'
             }}
@@ -1167,9 +1170,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '5px 8px',
               borderRadius: '4px',
-              border: 'none',
-              backgroundColor: 'rgba(255, 255, 255, 0.1)',
-              color: '#fff',
+              border: '1px solid var(--border-color)',
+              backgroundColor: 'var(--bg-tertiary)',
+              color: 'var(--text-primary)',
               cursor: 'pointer',
               fontSize: '0.74rem'
             }}
@@ -1185,9 +1188,9 @@ export default function CollaborativeWhiteboard({
             style={{
               padding: '5px 8px',
               borderRadius: '4px',
-              border: 'none',
-              backgroundColor: 'rgba(255, 255, 255, 0.1)',
-              color: '#fff',
+              border: '1px solid var(--border-color)',
+              backgroundColor: 'var(--bg-tertiary)',
+              color: 'var(--text-primary)',
               cursor: 'pointer',
               fontSize: '0.74rem'
             }}
@@ -1205,7 +1208,7 @@ export default function CollaborativeWhiteboard({
                 padding: '5px 8px',
                 borderRadius: '4px',
                 border: '1px solid var(--accent-color)',
-                backgroundColor: 'rgba(99, 102, 241, 0.2)',
+                backgroundColor: 'var(--accent-light)',
                 color: 'var(--accent-color)',
                 cursor: 'pointer',
                 fontSize: '0.74rem',
@@ -1225,9 +1228,9 @@ export default function CollaborativeWhiteboard({
               style={{
                 padding: '5px 8px',
                 borderRadius: '4px',
-                border: 'none',
-                backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                color: '#fff',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-tertiary)',
+                color: 'var(--text-primary)',
                 cursor: 'pointer',
                 fontSize: '0.78rem',
                 fontWeight: 700
@@ -1247,13 +1250,13 @@ export default function CollaborativeWhiteboard({
             top: '52px',
             right: '18px',
             padding: '6px 12px',
-            backgroundColor: 'rgba(15, 23, 42, 0.85)',
+            backgroundColor: 'var(--glass-bg)',
             border: '1px solid var(--accent-color)',
             borderRadius: '6px',
             fontSize: '0.74rem',
-            color: '#fff',
+            color: 'var(--text-primary)',
             backdropFilter: 'blur(6px)',
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+            boxShadow: 'var(--shadow-dropdown)',
             zIndex: 20,
             display: 'flex',
             alignItems: 'center',
@@ -1281,13 +1284,13 @@ export default function CollaborativeWhiteboard({
       <div
         style={{
           padding: '4px 12px',
-          backgroundColor: '#0b1120',
-          borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+          backgroundColor: 'var(--bg-secondary)',
+          borderTop: '1px solid var(--border-color)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           fontSize: '0.68rem',
-          color: 'rgba(255, 255, 255, 0.5)',
+          color: 'var(--text-secondary)',
           zIndex: 10
         }}
       >
@@ -1304,14 +1307,14 @@ export default function CollaborativeWhiteboard({
           <span>
             {isConnected ? `Synced in Session: ${sessionId}` : 'Connecting socket...'}
           </span>
-          <span style={{ color: 'rgba(255, 255, 255, 0.2)' }}>•</span>
+          <span style={{ color: 'var(--border-strong)' }}>•</span>
           <span>Partner: {friendName}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span>Tool: <strong style={{ color: '#fff' }}>{activeTool.toUpperCase()}</strong></span>
+          <span>Tool: <strong style={{ color: 'var(--text-primary)' }}>{activeTool.toUpperCase()}</strong></span>
           <span>Color: <strong style={{ color: selectedColor }}>{selectedColor}</strong></span>
-          <span>Stroke: <strong style={{ color: '#fff' }}>{strokeWidth}px</strong></span>
+          <span>Stroke: <strong style={{ color: 'var(--text-primary)' }}>{strokeWidth}px</strong></span>
         </div>
       </div>
     </div>

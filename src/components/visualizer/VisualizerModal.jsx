@@ -18,12 +18,12 @@ import {
 } from './engine/visualizerEngine';
 
 const CATEGORIES = [
-  { id: 'sorting', label: '📊 Sorting' },
-  { id: 'bst', label: '🌳 Binary Search Tree' },
-  { id: 'graph', label: '🕸️ Graph (BFS/DFS)' },
-  { id: 'dijkstra', label: '🧭 Dijkstra Path' },
-  { id: 'dp', label: '🧮 Dynamic Programming' },
-  { id: 'recursion', label: '🔁 Recursion Tree' }
+  { id: 'sorting', label: 'Sorting' },
+  { id: 'bst', label: 'Binary Search Tree' },
+  { id: 'graph', label: 'Graph (BFS/DFS)' },
+  { id: 'dijkstra', label: 'Dijkstra Path' },
+  { id: 'dp', label: 'Dynamic Programming' },
+  { id: 'recursion', label: 'Recursion Tree' }
 ];
 
 export default function VisualizerModal({
@@ -181,7 +181,7 @@ export default function VisualizerModal({
           maxWidth: '1080px',
           height: '88vh',
           backgroundColor: 'var(--bg-primary)',
-          borderRadius: '16px',
+          borderRadius: '12px',
           border: '1px solid var(--border-color)',
           boxShadow: 'var(--shadow-modal)',
           display: 'flex',
@@ -204,39 +204,23 @@ export default function VisualizerModal({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '8px',
-                background: 'var(--aura-gradient)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fff',
-                fontSize: '1rem',
-                boxShadow: 'var(--aura-glow)'
-              }}
-            >
-              📊
-            </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ fontSize: '1.05rem', fontWeight: 800, margin: 0 }} className="aura-gradient-text">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: '1.05rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                   Graphical Learning Lab
                 </h2>
                 <span
                   style={{
-                    fontSize: '0.66rem',
-                    padding: '2px 7px',
+                    fontSize: '0.68rem',
+                    padding: '2px 8px',
                     borderRadius: '10px',
-                    backgroundColor: visualState?.source === 'backend' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(99, 102, 241, 0.15)',
-                    color: visualState?.source === 'backend' ? '#34d399' : 'var(--accent-color)',
-                    border: `1px solid ${visualState?.source === 'backend' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(99, 102, 241, 0.3)'}`,
-                    fontWeight: 700
+                    backgroundColor: visualState?.source === 'backend' ? 'var(--badge-success-bg)' : 'var(--accent-light)',
+                    color: visualState?.source === 'backend' ? 'var(--badge-success-text)' : 'var(--accent-color)',
+                    border: `1px solid ${visualState?.source === 'backend' ? 'var(--badge-success-border)' : 'rgba(99, 102, 241, 0.25)'}`,
+                    fontWeight: 600
                   }}
                 >
-                  {visualState?.source === 'backend' ? '🟢 Backend Engine' : '⚡ Deterministic Client'}
+                  {visualState?.source === 'backend' ? 'Backend Engine' : 'Deterministic Client'}
                 </span>
               </div>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
@@ -256,7 +240,7 @@ export default function VisualizerModal({
               background: 'transparent',
               border: 'none',
               color: 'var(--text-muted)',
-              fontSize: '1.2rem',
+              fontSize: '1.1rem',
               cursor: 'pointer',
               padding: '4px 8px',
               borderRadius: '6px'
@@ -301,7 +285,6 @@ export default function VisualizerModal({
                   fontWeight: isCatActive ? 700 : 500,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
-                  boxShadow: isCatActive ? '0 2px 8px rgba(99, 102, 241, 0.35)' : 'none',
                   transition: 'all 0.15s ease'
                 }}
               >
@@ -374,12 +357,12 @@ export default function VisualizerModal({
                     borderRadius: '6px',
                     backgroundColor: 'var(--bg-tertiary)',
                     border: '1px solid var(--border-color)',
-                    color: 'var(--text-secondary)',
+                    color: 'var(--text-primary)',
                     fontSize: '0.74rem',
                     cursor: 'pointer'
                   }}
                 >
-                  🎲 Randomize
+                  Randomize
                 </button>
               </>
             )}
@@ -539,12 +522,9 @@ export default function VisualizerModal({
                 cursor: isLoading ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '5px',
-                boxShadow: 'var(--aura-glow)',
                 transition: 'all 0.15s ease'
               }}
             >
-              <span>{isLoading ? '⏳' : '⚡'}</span>
               <span>{isLoading ? 'Computing...' : 'Apply & Visualize'}</span>
             </button>
           </div>
@@ -567,7 +547,7 @@ export default function VisualizerModal({
               fontWeight: 600
             }}
           >
-            ⚠️ {inputError}
+            {inputError}
           </div>
         )}
 
@@ -575,8 +555,8 @@ export default function VisualizerModal({
         <div
           style={{
             padding: '10px 18px',
-            backgroundColor: 'rgba(99, 102, 241, 0.08)',
-            borderBottom: '1px solid rgba(99, 102, 241, 0.2)',
+            backgroundColor: 'var(--accent-light)',
+            borderBottom: '1px solid var(--border-color)',
             display: 'flex',
             alignItems: 'center',
             gap: '12px'

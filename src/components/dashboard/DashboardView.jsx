@@ -160,6 +160,9 @@ export default function DashboardView({
     return skills;
   }, [submissions, userRankData]);
 
+  const stripBadgeEmoji = (label = '') =>
+    String(label).replace(/^[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/gu, '').trim();
+
   const profile = userRankData || {
     fullName: user?.fullName || 'Saanvi Gupta',
     username: user?.username || 'saanvi_gupta',
@@ -168,7 +171,7 @@ export default function DashboardView({
     problemsSolved: 48,
     independenceRate: 96.2,
     streakDays: 14,
-    badge: '🏆 Grandmaster',
+    badge: 'Grandmaster',
     tier: 'DIAMOND',
     percentile: 'Top 1%'
   };
@@ -196,8 +199,7 @@ export default function DashboardView({
           padding: '20px 24px',
           backgroundColor: 'var(--bg-secondary)',
           border: '1px solid var(--border-color)',
-          borderRadius: '16px',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.1)'
+          borderRadius: '12px'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -206,12 +208,11 @@ export default function DashboardView({
               src={profile.avatar}
               alt={profile.fullName}
               style={{
-                width: '64px',
-                height: '64px',
+                width: '60px',
+                height: '60px',
                 borderRadius: '50%',
                 objectFit: 'cover',
-                border: '2.5px solid var(--accent-color)',
-                boxShadow: '0 0 16px rgba(99, 102, 241, 0.3)'
+                border: '2px solid var(--accent-color)'
               }}
             />
             <span
@@ -219,8 +220,8 @@ export default function DashboardView({
                 position: 'absolute',
                 bottom: 2,
                 right: 2,
-                width: '14px',
-                height: '14px',
+                width: '12px',
+                height: '12px',
                 borderRadius: '50%',
                 backgroundColor: '#10b981',
                 border: '2px solid var(--bg-secondary)'
@@ -230,26 +231,26 @@ export default function DashboardView({
           </div>
 
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h2 style={{ fontSize: '1.3rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 {profile.fullName}
               </h2>
               <span
                 style={{
                   fontSize: '0.72rem',
                   padding: '2px 8px',
-                  backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                  backgroundColor: 'var(--accent-light)',
                   color: 'var(--accent-color)',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  border: '1px solid rgba(99, 102, 241, 0.3)'
+                  borderRadius: '10px',
+                  fontWeight: 600,
+                  border: '1px solid rgba(99, 102, 241, 0.25)'
                 }}
               >
-                {profile.badge || '🏆 Grandmaster'}
+                {stripBadgeEmoji(profile.badge) || 'Grandmaster'}
               </span>
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-              @{profile.username} • <span style={{ color: '#10b981', fontWeight: 600 }}>{profile.tier} TIER</span> • Ranked #{profile.rank || 1} ({profile.percentile || 'Top 1%'})
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+              @{profile.username} • <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>{profile.tier} TIER</span> • Ranked #{profile.rank || 1} ({profile.percentile || 'Top 1%'})
             </div>
           </div>
         </div>
@@ -260,28 +261,25 @@ export default function DashboardView({
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '8px',
-            padding: '10px 20px',
-            background: 'var(--aura-gradient)',
+            gap: '6px',
+            padding: '9px 18px',
+            backgroundColor: 'var(--accent-color)',
             color: '#ffffff',
             border: 'none',
-            borderRadius: '10px',
-            fontSize: '0.88rem',
-            fontWeight: 700,
+            borderRadius: '8px',
+            fontSize: '0.84rem',
+            fontWeight: 600,
             cursor: 'pointer',
-            boxShadow: 'var(--aura-glow)',
-            transition: 'all 0.15s ease'
+            transition: 'background-color 0.15s ease'
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-1px)')}
-          onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
+          onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-hover)')}
+          onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'var(--accent-color)')}
         >
-          <span>💻</span>
           <span>Continue Practice</span>
-          <span>→</span>
         </button>
       </div>
 
-      {/* 2. Key Metrics Row (4 Cards) */}
+      {/* 2. Key Metrics Row (4 Consistent Cards) */}
       <div
         style={{
           display: 'grid',
@@ -304,11 +302,11 @@ export default function DashboardView({
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
             Problems Solved
           </div>
-          <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+          <div style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--text-primary)' }}>
             {profile.problemsSolved}
           </div>
-          <div style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 500 }}>
-            ✓ Verified through test suites
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+            Verified through test suites
           </div>
         </div>
 
@@ -327,11 +325,11 @@ export default function DashboardView({
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
             Avg Independence Score
           </div>
-          <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--accent-color)' }}>
+          <div style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--accent-color)' }}>
             {profile.independenceRate}%
           </div>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-            Level: <strong style={{ color: '#10b981' }}>Self-Reliant Solver</strong>
+            Level: <strong style={{ color: 'var(--text-primary)' }}>Self-Reliant Solver</strong>
           </div>
         </div>
 
@@ -350,8 +348,8 @@ export default function DashboardView({
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
             Current Streak
           </div>
-          <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#f59e0b' }}>
-            🔥 {profile.streakDays} Days
+          <div style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            {profile.streakDays} Days
           </div>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
             Active daily problem solving
@@ -373,11 +371,11 @@ export default function DashboardView({
           <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
             Platform Score
           </div>
-          <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#38bdf8' }}>
+          <div style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--text-primary)' }}>
             {profile.score?.toLocaleString()} pts
           </div>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-            Percentile: <strong style={{ color: '#38bdf8' }}>{profile.percentile}</strong>
+            Percentile: <strong style={{ color: 'var(--text-primary)' }}>{profile.percentile}</strong>
           </div>
         </div>
       </div>
@@ -396,19 +394,17 @@ export default function DashboardView({
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '12px',
             padding: '20px 24px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.1)'
+            gap: '16px'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div>
-              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span>🎯</span>
-                <span>20-Topic Skill Mastery Radar</span>
+              <h3 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                20-Topic Skill Mastery Radar
               </h3>
               <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
                 Longitudinal moving average across canonical data structures & algorithms
@@ -435,7 +431,7 @@ export default function DashboardView({
           style={{
             backgroundColor: 'var(--bg-secondary)',
             border: '1px solid var(--border-color)',
-            borderRadius: '16px',
+            borderRadius: '12px',
             padding: '20px 24px',
             display: 'flex',
             flexDirection: 'column',
@@ -463,7 +459,7 @@ export default function DashboardView({
                   onClick={() => setSelectedTopic(topic)}
                   style={{
                     padding: '8px 12px',
-                    backgroundColor: isSelected ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-tertiary)',
+                    backgroundColor: isSelected ? 'var(--accent-light)' : 'var(--bg-tertiary)',
                     border: isSelected ? '1px solid var(--accent-color)' : '1px solid var(--border-color)',
                     borderRadius: '8px',
                     cursor: 'pointer',
@@ -475,14 +471,15 @@ export default function DashboardView({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                     <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{topic}</span>
-                    <strong style={{ color: skill.mastery >= 75 ? '#10b981' : skill.mastery >= 50 ? '#38bdf8' : '#f59e0b' }}>
+                    <strong style={{ color: skill.mastery >= 75 ? '#10b981' : skill.mastery >= 50 ? 'var(--accent-color)' : '#f59e0b' }}>
                       {skill.mastery}%
                     </strong>
                   </div>
                   <div
                     style={{
                       height: '5px',
-                      backgroundColor: 'rgba(255,255,255,0.06)',
+                      backgroundColor: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-color)',
                       borderRadius: '3px',
                       overflow: 'hidden'
                     }}
@@ -491,7 +488,7 @@ export default function DashboardView({
                       style={{
                         height: '100%',
                         width: `${skill.mastery}%`,
-                        backgroundColor: skill.mastery >= 75 ? '#10b981' : skill.mastery >= 50 ? '#38bdf8' : '#f59e0b',
+                        backgroundColor: skill.mastery >= 75 ? '#10b981' : skill.mastery >= 50 ? 'var(--accent-color)' : '#f59e0b',
                         borderRadius: '3px',
                         transition: 'width 0.4s ease'
                       }}
@@ -512,7 +509,7 @@ export default function DashboardView({
         style={{
           backgroundColor: 'var(--bg-secondary)',
           border: '1px solid var(--border-color)',
-          borderRadius: '16px',
+          borderRadius: '12px',
           padding: '20px 24px',
           display: 'flex',
           flexDirection: 'column',
@@ -521,9 +518,8 @@ export default function DashboardView({
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🕒</span>
-              <span>Recent Problem Submissions</span>
+            <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              Recent Problem Submissions
             </h3>
             <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
               Evaluated against full test suites on AURA sandbox judge

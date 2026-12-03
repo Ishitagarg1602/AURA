@@ -110,9 +110,8 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
       {/* Header Summary */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
         <div>
-          <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span>📅</span>
-            <span>Submission Activity Heatmap</span>
+          <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+            Submission Activity Heatmap
           </h3>
           <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
             Real timestamps from your platform submissions over the past 6 months
@@ -122,7 +121,7 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '0.78rem' }}>
           <div>
             <span style={{ color: 'var(--text-muted)' }}>Streak: </span>
-            <strong style={{ color: '#f59e0b' }}>🔥 {streakDays} Days</strong>
+            <strong style={{ color: 'var(--text-primary)' }}>{streakDays} Days</strong>
           </div>
           <div>
             <span style={{ color: 'var(--text-muted)' }}>Total Submissions: </span>
@@ -192,10 +191,10 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
                           height: '15px',
                           borderRadius: '3px',
                           backgroundColor: getCellColor(cell.count),
-                          border: isHovered ? '1.5px solid #fff' : '1px solid rgba(255,255,255,0.06)',
+                          border: isHovered ? '1.5px solid var(--accent-color)' : '1px solid var(--border-color)',
                           cursor: 'pointer',
                           transition: 'all 0.1s ease',
-                          transform: isHovered ? 'scale(1.2)' : 'none',
+                          transform: isHovered ? 'scale(1.15)' : 'none',
                           zIndex: isHovered ? 2 : 1
                         }}
                         onMouseEnter={(e) => {
@@ -233,7 +232,7 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
               height: '12px',
               borderRadius: '2px',
               backgroundColor: getCellColor(lvl),
-              border: '1px solid rgba(255,255,255,0.08)'
+              border: '1px solid var(--border-color)'
             }}
           />
         ))}

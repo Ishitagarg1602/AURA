@@ -46,57 +46,41 @@ export default function AuraMainPanel({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '10px 14px',
+          padding: '8px 10px',
           backgroundColor: 'var(--bg-secondary)',
           borderBottom: '1px solid var(--border-color)',
-          minHeight: '52px',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)'
+          minHeight: '48px',
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.1)',
+          gap: '8px',
+          flexShrink: 0,
+          minWidth: 0
         }}
       >
-        {/* Branding & Status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div
-            style={{
-              width: '28px',
-              height: '28px',
-              borderRadius: '8px',
-              background: 'var(--aura-gradient)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ffffff',
-              fontWeight: 800,
-              boxShadow: 'var(--aura-glow)'
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '0.95rem', fontWeight: 800, letterSpacing: '0.5px' }} className="aura-gradient-text">
-                AURA
-              </span>
-              <span
-                style={{
-                  fontSize: '0.62rem',
-                  padding: '2px 6px',
-                  backgroundColor: 'var(--accent-light)',
-                  color: 'var(--accent-color)',
-                  border: '1px solid rgba(99, 102, 241, 0.2)',
-                  borderRadius: '10px',
-                  fontWeight: 700,
-                  letterSpacing: '0.5px'
-                }}
-              >
-                PRO
-              </span>
-            </div>
-          </div>
+        {/* Compact Brand Logo ("A" matching main top-left app logo) */}
+        <div
+          style={{
+            width: '28px',
+            height: '28px',
+            borderRadius: '8px',
+            background: 'var(--aura-gradient)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#fff',
+            fontWeight: 800,
+            fontSize: '0.9rem',
+            boxShadow: 'var(--aura-glow)',
+            flexShrink: 0
+          }}
+        >
+          A
         </div>
 
         {/* Tab Switcher: Talk with AI | Talk with Friend */}
         <div
           style={{
+            flex: 1,
+            minWidth: 0,
             display: 'flex',
             backgroundColor: 'var(--bg-tertiary)',
             padding: '3px',
@@ -108,46 +92,56 @@ export default function AuraMainPanel({
           <button
             onClick={() => setActiveTab('ai')}
             style={{
+              flex: '1 1 0',
+              minWidth: 0,
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '5px 11px',
+              justifyContent: 'center',
+              gap: '4px',
+              padding: '5px 6px',
               borderRadius: '7px',
               border: 'none',
               backgroundColor: activeTab === 'ai' ? 'var(--accent-color)' : 'transparent',
               color: activeTab === 'ai' ? '#ffffff' : 'var(--text-secondary)',
-              fontSize: '0.78rem',
+              fontSize: '0.75rem',
               fontWeight: activeTab === 'ai' ? 700 : 500,
               cursor: 'pointer',
-              boxShadow: activeTab === 'ai' ? '0 2px 8px rgba(99, 102, 241, 0.35)' : 'none',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              boxShadow: activeTab === 'ai' ? 'var(--aura-glow)' : 'none',
               transition: 'all 0.15s ease'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
-            <span>Talk with AI</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Talk with AI</span>
           </button>
 
           <button
             onClick={() => setActiveTab('friend')}
             style={{
+              flex: '1 1 0',
+              minWidth: 0,
               display: 'flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '5px 11px',
+              justifyContent: 'center',
+              gap: '4px',
+              padding: '5px 6px',
               borderRadius: '7px',
               border: 'none',
               backgroundColor: activeTab === 'friend' ? 'var(--accent-color)' : 'transparent',
               color: activeTab === 'friend' ? '#ffffff' : 'var(--text-secondary)',
-              fontSize: '0.78rem',
+              fontSize: '0.75rem',
               fontWeight: activeTab === 'friend' ? 700 : 500,
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
               position: 'relative',
-              boxShadow: activeTab === 'friend' ? '0 2px 8px rgba(99, 102, 241, 0.35)' : 'none',
+              boxShadow: activeTab === 'friend' ? 'var(--aura-glow)' : 'none',
               transition: 'all 0.15s ease'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            <span>Talk with Friend</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flexShrink: 0 }}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>Talk with Friend</span>
             {activeSession && (
               <span
                 title="Active collaboration session live"
@@ -156,7 +150,8 @@ export default function AuraMainPanel({
                   height: '7px',
                   borderRadius: '50%',
                   backgroundColor: '#10b981',
-                  boxShadow: '0 0 8px #10b981'
+                  boxShadow: '0 0 8px #10b981',
+                  flexShrink: 0
                 }}
               />
             )}
@@ -179,7 +174,8 @@ export default function AuraMainPanel({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            lineHeight: 1
+            lineHeight: 1,
+            flexShrink: 0
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.color = 'var(--text-primary)';
