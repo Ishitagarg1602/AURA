@@ -5,6 +5,15 @@ const AuthContext = createContext(null);
 const STORAGE_TOKEN_KEY = 'aura_auth_token';
 const STORAGE_USER_KEY = 'aura_auth_user';
 
+export function getUserFirstName(user) {
+  if (!user) return 'Developer';
+  const raw = typeof user === 'string'
+    ? user
+    : (user.fullName || user.username || (user.email ? user.email.split('@')[0] : ''));
+  const trimmed = String(raw || '').trim();
+  return trimmed ? trimmed.split(/\s+/)[0] : 'Developer';
+}
+
 // Pre-seeded accounts from backend/models/UserStore.js for quick testing
 export const DEMO_ACCOUNTS = [
   {
@@ -24,8 +33,8 @@ export const DEMO_ACCOUNTS = [
   {
     userId: 'usr_alex',
     email: 'alex@aura.dev',
-    fullName: 'Alex River',
-    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexRiver&backgroundColor=d1d4f9,c0aede',
+    fullName: 'Alex Jagdhari',
+    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexJagdhari&backgroundColor=d1d4f9,c0aede',
     role: 'Algorithm Specialist'
   }
 ];
@@ -43,7 +52,18 @@ export function AuthProvider({ children }) {
     try {
       const stored = localStorage.getItem(STORAGE_USER_KEY);
       if (stored) {
-        return JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (parsed && parsed.userId === 'usr_alex' && (parsed.fullName === 'Alex River' || parsed.fullName === 'Alex Rivera')) {
+          return {
+            ...parsed,
+            fullName: 'Alex Jagdhari',
+            ...(parsed.username === 'alex_rivera' || parsed.username === 'alex_river' ? { username: 'alex_jagdhari' } : {}),
+            ...(typeof parsed.avatar === 'string' && parsed.avatar.includes('seed=AlexRiver')
+              ? { avatar: DEMO_ACCOUNTS[2].avatar }
+              : {})
+          };
+        }
+        return parsed;
       }
     } catch {
       // fallback

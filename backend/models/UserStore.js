@@ -29,8 +29,8 @@ class UserStore {
         userId: 'usr_alex',
         email: 'alex@aura.dev',
         passwordHash: this._hashPassword('password123'),
-        fullName: 'Alex River',
-        avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexRiver&backgroundColor=d1d4f9,c0aede',
+        fullName: 'Alex Jagdhari',
+        avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexJagdhari&backgroundColor=d1d4f9,c0aede',
         createdAt: new Date().toISOString()
       }
     ];

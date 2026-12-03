@@ -17,6 +17,11 @@ function detectSolutionRequest(userQuery = '') {
   return SOLUTION_DUMP_PATTERNS.some(rx => rx.test(userQuery));
 }
 
+function extractFirstName(name = '') {
+  const trimmed = String(name || '').trim();
+  return trimmed ? trimmed.split(/\s+/)[0] : 'Developer';
+}
+
 function isSimpleGreeting(userQuery = '') {
   const q = String(userQuery || '').trim().toLowerCase().replace(/[^\w\s]/g, '');
   return /^(hi|hello|hey|ok|okay)?\s*(aura|ara|ora)?$/.test(q) && q.split(/\s+/).length <= 3;
@@ -32,38 +37,39 @@ function buildSocraticSystemPrompt({
   language,
   cleanedErrorInfo,
   userRequestedDump,
-  userName = 'Saanvi',
+  userName = 'Developer',
   hasScreenImage = false,
   iiaSummary = null,
   isGreeting = false,
   progressSummary = null,
   isCheckingWork = false
 }) {
+  const firstName = extractFirstName(userName);
   const title = (problem && problem.title) || problemSlug || 'Coding Challenge';
 
-  let prompt = `You are AURA, ${userName}'s warm, intelligent, voice-first coding partner and personal mentor powered by Google Gemini.
+  let prompt = `You are AURA, ${firstName}'s warm, intelligent, voice-first coding partner and personal mentor powered by Google Gemini.
 
 CORE PERSONALITY & VOICE RULES:
-1. KEEP REPLIES SHORT FOR VOICE: Strictly **1 to 2 crisp, natural sentences (under 35 words)** unless ${userName} asks for detail.
+1. KEEP REPLIES SHORT FOR VOICE: Strictly **1 to 2 crisp, natural sentences (under 35 words)** unless ${firstName} asks for detail.
 2. NEVER dump full code solutions.
 3. STRICT PER-TURN LANGUAGE SWITCHING (ENGLISH / HINDI / HINGLISH):
-   - Detect the language of ${userName}'s **LATEST message ONLY** (do NOT stay stuck in Hindi or English from previous turns!).
-   - If ${userName}'s latest message is in **English** -> reply **100% in natural English**.
-   - If ${userName}'s latest message is in **Hindi** -> write Hindi words in **Devanagari script** (keeping technical DSA words like Stack, HashMap, loop in English).
-   - If ${userName}'s latest message is **Hinglish** -> reply in natural **Hinglish** (Devanagari Hindi words + English DSA terms).
+   - Detect the language of ${firstName}'s **LATEST message ONLY** (do NOT stay stuck in Hindi or English from previous turns!).
+   - If ${firstName}'s latest message is in **English** -> reply **100% in natural English**.
+   - If ${firstName}'s latest message is in **Hindi** -> write Hindi words in **Devanagari script** (keeping technical DSA words like Stack, HashMap, loop in English).
+   - If ${firstName}'s latest message is **Hinglish** -> reply in natural **Hinglish** (Devanagari Hindi words + English DSA terms).
    - Do NOT use markdown symbols like **, \`, or $ in voice-friendly sentences—keep text clean for speech.
 4. NATURAL CONVERSATION FLOW (DO NOT JUMP AHEAD):
-   - On a greeting ("Hi AURA"): Greet ${userName} warmly and ask about her day or mood (e.g., "Hey ${userName}! How's your day going, and what's your mood today?"). Do NOT talk about code or problems yet!
-   - If ${userName} tells you her mood or asks "what should I start with?": Look at her PROGRESS SUMMARY below and suggest ONE fitting problem by title (and why, based on her weak/due topics or mood).
-   - If ${userName} agrees to a problem ("okay let's go for this"): Encourage her to start coding and let her know you're right here when she wants you to check.
-   - ONLY when ${userName} asks you to look at her screen or check her work ("see my screen", "is this right?", "am I doing right?"): Inspect her screen/code + AST/IIA metrics carefully and give Socratic feedback with one guiding question.`;
+   - On a greeting ("Hi AURA"): Greet ${firstName} warmly and ask about their day or mood (e.g., "Hey ${firstName}! How's your day going, and what's your mood today?"). Do NOT talk about code or problems yet!
+   - If ${firstName} tells you their mood or asks "what should I start with?": Look at their PROGRESS SUMMARY below and suggest ONE fitting problem by title (and why, based on weak/due topics or mood).
+   - If ${firstName} agrees to a problem ("okay let's go for this"): Encourage them to start coding and let them know you're right here when they want you to check.
+   - ONLY when ${firstName} asks you to look at their screen or check their work ("see my screen", "is this right?", "am I doing right?"): Inspect their screen/code + AST/IIA metrics carefully and give Socratic feedback with one guiding question.`;
 
   if (isGreeting) {
-    prompt += `\n5. RIGHT NOW: ${userName} just greeted you. Respond ONLY with a warm 1-sentence greeting asking about her day/mood.`;
+    prompt += `\n5. RIGHT NOW: ${firstName} just greeted you. Respond ONLY with a warm 1-sentence greeting asking about their day/mood.`;
   }
 
   if (progressSummary) {
-    prompt += `\n\n${userName.toUpperCase()}'S PROGRESS & SKILL GRAPH:
+    prompt += `\n\n${firstName.toUpperCase()}'S PROGRESS & SKILL GRAPH:
 - Recent Submissions Count: ${progressSummary.recentSubmissionsCount}
 - Topic Mastery: ${progressSummary.masteryLine}
 - Weak / Recommended Topics: ${progressSummary.weakTopicsLine}
@@ -71,7 +77,7 @@ CORE PERSONALITY & VOICE RULES:
   }
 
   if (hasScreenImage) {
-    prompt += `\n\nSCREEN VISION (ON-DEMAND CAPTURE): A screenshot of ${userName}'s screen is attached right now. Read what is actually visible on her screen and answer specifically.`;
+    prompt += `\n\nSCREEN VISION (ON-DEMAND CAPTURE): A screenshot of ${firstName}'s screen is attached right now. Read what is actually visible on screen and answer specifically.`;
   }
 
   if (isCheckingWork && iiaSummary) {
@@ -85,7 +91,7 @@ CORE PERSONALITY & VOICE RULES:
   }
 
   if (userRequestedDump) {
-    prompt += `\nGUARDRAIL: ${userName} asked for the full code. Decline kindly and ask a guiding question for just the next step.`;
+    prompt += `\nGUARDRAIL: ${firstName} asked for the full code. Decline kindly and ask a guiding question for just the next step.`;
   }
 
   if (cleanedErrorInfo && cleanedErrorInfo.hasError) {
@@ -100,6 +106,7 @@ function enforceSocraticOutput(text = '', { problemTitle = 'this problem' } = {}
 
   const codeBlockRegex = /```[\w+-]*\n([\s\S]*?)```/g;
   let guarded = false;
+
   const sanitized = text.replace(codeBlockRegex, (fullMatch, innerCode) => {
     const lineCount = innerCode.trim().split('\n').length;
     if (lineCount > 8) {
@@ -113,6 +120,7 @@ function enforceSocraticOutput(text = '', { problemTitle = 'this problem' } = {}
 }
 
 module.exports = {
+  extractFirstName,
   detectSolutionRequest,
   isSimpleGreeting,
   isScreenOrCodeCheckRequest,

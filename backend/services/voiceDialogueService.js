@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const aiService = require('./aiService');
 const auraCognitiveEngine = require('./auraCognitiveEngine');
 
+const { extractFirstName } = require('./socraticGuardrails');
+
 const UNIFIED_VOICE = 'hi-IN-SwaraNeural';
 
 function sanitizeForSpeech(text = '') {
@@ -187,9 +189,10 @@ class VoiceDialogueService {
     code = '',
     errorMessage = '',
     mode = 'partner',
-    userName = 'Saanvi',
+    userName = 'Developer',
     history = []
   }) {
+    const firstName = extractFirstName(userName);
     let transcript = (textQuery || '').trim();
     let sttProvider = 'text-input';
 
@@ -212,7 +215,7 @@ class VoiceDialogueService {
       userQuery: transcript,
       history,
       mode,
-      userName,
+      userName: firstName,
       screenImageBase64
     });
 

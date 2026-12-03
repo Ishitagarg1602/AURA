@@ -6,15 +6,17 @@ const iiaAstEngine = require('../services/iiaAstEngine');
 const auraCognitiveEngine = require('../services/auraCognitiveEngine');
 const problemStore = require('../models/ProblemStore');
 const submissionStore = require('../models/SubmissionStore');
+const userStore = require('../models/UserStore');
 const { preprocessCompilerError } = require('../services/contextPreprocessor');
 const {
+  extractFirstName,
   buildSocraticSystemPrompt,
   enforceSocraticOutput,
   isSimpleGreeting,
   isScreenOrCodeCheckRequest
 } = require('../services/socraticGuardrails');
 
-function buildProgressSummary(userId = 'usr_saanvi') {
+function buildProgressSummary(userId = 'guest_user') {
   const graph = auraCognitiveEngine.getSkillGraph(userId);
   const subs = (submissionStore.submissions || []).filter(s => s.userId === userId).slice(0, 5);
   const allProblems = problemStore.getAllProblems();
@@ -60,6 +62,7 @@ function initLiveVoiceServer(httpServer) {
   wss.on('connection', (ws) => {
     ws.activeTurnId = 0;
     ws.callHistory = [];
+    ws.lastUserId = null;
 
     const send = (obj) => {
       if (ws.readyState === WebSocket.OPEN) {
@@ -82,6 +85,7 @@ function initLiveVoiceServer(httpServer) {
       if (msg.type === 'reset_call') {
         ws.activeTurnId += 1;
         ws.callHistory = [];
+        ws.lastUserId = null;
         send({ type: 'call_reset' });
         return;
       }
@@ -93,8 +97,13 @@ function initLiveVoiceServer(httpServer) {
 
       try {
         const geminiKey = aiService.getGeminiKey();
-        const userId = msg.userId || 'usr_saanvi';
-        const userName = msg.userName || 'Saanvi';
+        const userId = msg.userId || 'guest_user';
+        if (ws.lastUserId && ws.lastUserId !== userId) {
+          ws.callHistory = [];
+        }
+        ws.lastUserId = userId;
+        const storedUser = userId !== 'guest_user' ? userStore.findById(userId) : null;
+        const userName = extractFirstName(msg.userName || storedUser?.fullName || 'Developer');
         const progressSummary = buildProgressSummary(userId);
         let userText = (msg.text || '').trim();
         let audioBuffer = null;

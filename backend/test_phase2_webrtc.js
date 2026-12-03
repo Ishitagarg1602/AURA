@@ -20,7 +20,7 @@ async function runPhase2WebRTCTests() {
 
   // Create Client A (Caller/Sharer) & Client B (Receiver)
   const clientA = ioClient(`http://localhost:${PORT}`, {
-    auth: { userId: 'usr_caller_alex', username: 'Alex Rivera' },
+    auth: { userId: 'usr_caller_alex', username: 'Alex Jagdhari' },
     transports: ['websocket']
   });
 
@@ -58,7 +58,7 @@ async function runPhase2WebRTCTests() {
     clientA.emit('webrtc:call_request', {
       sessionId: TEST_SESSION_ID,
       callerId: 'usr_caller_alex',
-      callerName: 'Alex Rivera'
+      callerName: 'Alex Jagdhari'
     });
 
     const incomingCall = await incomingCallPromise;
@@ -155,7 +155,7 @@ async function runPhase2WebRTCTests() {
 
     clientA.emit('webrtc:screenshare_started', {
       sessionId: TEST_SESSION_ID,
-      senderName: 'Alex Rivera'
+      senderName: 'Alex Jagdhari'
     });
 
     const screenStarted = await screenStartedPromise;

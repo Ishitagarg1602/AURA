@@ -6,6 +6,9 @@ const router = express.Router();
 const audioStorage = require('../utils/audioStorage');
 const voiceDialogueService = require('../services/voiceDialogueService');
 const aiService = require('../services/aiService');
+const userStore = require('../models/UserStore');
+const { extractFirstName } = require('../services/socraticGuardrails');
+const { optionalAuthenticateToken } = require('../middleware/authMiddleware');
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -121,7 +124,7 @@ router.post('/voice/tts', async (req, res) => {
  * POST /api/voice/dialogue
  * End-to-end Voice Dialogue: Gemini Audio STT + Screen Vision + Socratic AI -> Edge-TTS
  */
-router.post('/voice/dialogue', upload.single('audio'), async (req, res) => {
+router.post('/voice/dialogue', optionalAuthenticateToken, upload.single('audio'), async (req, res) => {
   try {
     const {
       problemSlug,
@@ -133,9 +136,22 @@ router.post('/voice/dialogue', upload.single('audio'), async (req, res) => {
       mimeType = 'audio/webm',
       screenImageBase64 = null,
       mode = 'partner',
-      userName = 'Saanvi',
+      userId,
+      userName,
       history = []
     } = req.body || {};
+
+    let resolvedName = userName && String(userName).trim()
+      ? extractFirstName(userName)
+      : '';
+    if (!resolvedName && req.user?.fullName) {
+      resolvedName = extractFirstName(req.user.fullName);
+    }
+    if (!resolvedName && (userId || req.user?.userId)) {
+      const stored = userStore.findById(userId || req.user.userId);
+      if (stored?.fullName) resolvedName = extractFirstName(stored.fullName);
+    }
+    if (!resolvedName) resolvedName = 'Developer';
 
     let audioBuffer = req.file ? req.file.buffer : null;
     if (!audioBuffer && audioData) {
@@ -157,7 +173,7 @@ router.post('/voice/dialogue', upload.single('audio'), async (req, res) => {
       code,
       errorMessage,
       mode,
-      userName,
+      userName: resolvedName,
       history
     });
 

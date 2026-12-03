@@ -26,7 +26,7 @@ export default function AuthModal({ isOpen, onClose }) {
 
   const handleGoogleSignIn = async () => {
     try {
-      await loginWithGoogle('Alex River', 'alex@aura.dev');
+      await loginWithGoogle('Alex Jagdhari', 'alex@aura.dev');
       onClose();
     } catch (err) {
       // handled

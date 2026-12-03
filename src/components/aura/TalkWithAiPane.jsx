@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import HintLadder from './HintLadder';
 import AiVoicePane from './AiVoicePane';
+import { useAuth, getUserFirstName } from '../../hooks/useAuth';
 
 // Lightweight Markdown Renderer with Code Blocks and 1-Click Copy
 function MarkdownContent({ content }) {
@@ -221,6 +222,11 @@ export default function TalkWithAiPane({
   executionState,
   onAiTurnUsed = () => {}
 }) {
+  const { user, token } = useAuth();
+  const currentUserId = user?.userId || 'guest_user';
+  const currentUserFirstName = getUserFirstName(user);
+  const prevUserKeyRef = useRef(`${currentUserId}:${currentUserFirstName}`);
+
   // Sub-tabs: 'chat' | 'hints' | 'voice'
   const [subTab, setSubTab] = useState('chat');
 
@@ -243,6 +249,29 @@ export default function TalkWithAiPane({
 
   const messagesEndRef = useRef(null);
   const abortControllerRef = useRef(null);
+
+  // Reset AI conversation context when switching accounts so previous user context does not leak
+  useEffect(() => {
+    const nextUserKey = `${currentUserId}:${currentUserFirstName}`;
+    if (prevUserKeyRef.current === nextUserKey) return;
+    prevUserKeyRef.current = nextUserKey;
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsLoading(false);
+    setAiModelUsed(null);
+    setInputQuery('');
+    setMessages([
+      {
+        id: 'welcome_reset',
+        sender: 'ai',
+        text: `👋 **Hello! I'm AURA AI**, your Socratic pair-programming assistant.\n\nI analyze your code, explain compiler errors, and give you conceptual hints **without spoiling full answers**.\n\nAsk me anything, explore the **Hint Ladder**, or try **AI Voice Dialogue**!`,
+        timestamp: new Date().toISOString()
+      }
+    ]);
+  }, [currentUserId, currentUserFirstName]);
 
   // Auto-scroll on new messages or streaming chunks
   useEffect(() => {
@@ -333,14 +362,19 @@ export default function TalkWithAiPane({
     try {
       const res = await fetch('/api/aura/talk-ai/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({
           problemSlug: problemSlug || 'two-sum',
           language: language || 'JAVA',
           code: codePayload,
           errorMessage: errorMsg,
           userQuery: textToSend,
-          history: formattedHistory
+          history: formattedHistory,
+          userId: currentUserId,
+          userName: currentUserFirstName
         }),
         signal: abortController.signal
       });

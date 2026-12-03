@@ -20,9 +20,9 @@ const defaultLeaderboardUsers = [
   {
     rank: 2,
     userId: 'usr_alex',
-    username: 'alex_rivera',
-    fullName: 'Alex Rivera',
-    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexRivera&backgroundColor=d1d4f9,c0aede',
+    username: 'alex_jagdhari',
+    fullName: 'Alex Jagdhari',
+    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexJagdhari&backgroundColor=d1d4f9,c0aede',
     score: 2610,
     problemsSolved: 42,
     independenceRate: 92.5,

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const problemStore = require('../models/ProblemStore');
 const { preprocessCompilerError } = require('./contextPreprocessor');
-const { detectSolutionRequest, isSimpleGreeting, isScreenOrCodeCheckRequest, buildSocraticSystemPrompt, enforceSocraticOutput } = require('./socraticGuardrails');
+const { detectSolutionRequest, isSimpleGreeting, isScreenOrCodeCheckRequest, buildSocraticSystemPrompt, enforceSocraticOutput, extractFirstName } = require('./socraticGuardrails');
 const auraCognitiveEngine = require('./auraCognitiveEngine');
 
 class AIService {
@@ -50,12 +50,13 @@ class AIService {
     errorMessage,
     userQuery,
     history,
-    userName = 'Saanvi',
+    userName = 'Developer',
     screenImageBase64 = null,
     iiaSummary = null,
     progressSummary = null,
     isCheckingWork = false
   }) {
+    const firstName = extractFirstName(userName);
     const cleanedErrorInfo = preprocessCompilerError(errorMessage, language, { userCode: code });
     const userRequestedDump = detectSolutionRequest(userQuery);
     const isGreeting = isSimpleGreeting(userQuery);
@@ -66,7 +67,7 @@ class AIService {
       language,
       cleanedErrorInfo,
       userRequestedDump,
-      userName,
+      userName: firstName,
       hasScreenImage: !!screenImageBase64,
       iiaSummary,
       isGreeting,
@@ -77,7 +78,7 @@ class AIService {
     const recentHistory = (history || [])
       .slice(-6)
       .filter(m => m && m.text)
-      .map(m => `${(m.sender === 'user' || m.role === 'user') ? userName : 'AURA'}: ${m.text.slice(0, 450)}`)
+      .map(m => `${(m.sender === 'user' || m.role === 'user') ? firstName : 'AURA'}: ${m.text.slice(0, 450)}`)
       .join('\n');
 
     const parts = [];
@@ -92,9 +93,9 @@ class AIService {
     const isHindiTurn = /[\u0900-\u097F]/.test(userQuery || '') ||
       /\b(haan|nahi|kya|kaise|kyu|kyunki|tum|tumhara|batao|samjhao|karo|karna|chahiye|theek|sahi|yaar|dekho|isme|acha|bilkul|arre|hoon|karun|mujhe|aaj|thak)\b/i.test(userQuery || '');
     const langDirective = isHindiTurn
-      ? `[STRICT LANGUAGE FOR THIS REPLY]: ${userName} spoke Hindi/Hinglish in this message. Reply in natural Hindi/Hinglish (Devanagari Hindi + English DSA terms).`
-      : `[STRICT LANGUAGE FOR THIS REPLY]: ${userName} spoke ENGLISH in this message. Reply 100% in ENGLISH ONLY (no Hindi/Hinglish words).`;
-    parts.push(`[${userName} Says]: ${userQuery || 'Hi AURA'}\n${langDirective}`);
+      ? `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} spoke Hindi/Hinglish in this message. Reply in natural Hindi/Hinglish (Devanagari Hindi + English DSA terms).`
+      : `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} spoke ENGLISH in this message. Reply 100% in ENGLISH ONLY (no Hindi/Hinglish words).`;
+    parts.push(`[${firstName} Says]: ${userQuery || 'Hi AURA'}\n${langDirective}`);
 
     return {
       systemPrompt,
@@ -113,18 +114,19 @@ class AIService {
     history = [],
     apiKey = null,
     mode = 'partner',
-    userName = 'Saanvi',
+    userName = 'Developer',
     screenImageBase64 = null,
     iiaSummary = null,
     progressSummary = null,
     isCheckingWork = false
   }) {
+    const firstName = extractFirstName(userName);
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge', difficulty: 'Medium' };
     const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump } = this._buildPromptContext({
-      problem, problemSlug, language, code, errorMessage, userQuery, history, userName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork
+      problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork
     });
 
-    auraCognitiveEngine.updateCodingContext(userName, {
+    auraCognitiveEngine.updateCodingContext(firstName, {
       mode,
       problem: { title: problem.title, slug: problemSlug },
       code: { language, currentText: code }
@@ -159,7 +161,7 @@ class AIService {
 
     const fallbackText = this.generateFallbackSocraticResponse({
       problem, language, errorMessage: cleanedErrorInfo.cleanedError || errorMessage,
-      cleanedErrorInfo, userQuery, history, userRequestedDump, userName, hasScreenImage: !!screenImageBase64
+      cleanedErrorInfo, userQuery, history, userRequestedDump, userName: firstName, hasScreenImage: !!screenImageBase64
     });
 
     return {
@@ -185,7 +187,7 @@ class AIService {
     history = [],
     apiKey = null,
     mode = 'partner',
-    userName = 'Saanvi',
+    userName = 'Developer',
     screenImageBase64 = null,
     iiaSummary = null,
     progressSummary = null,
@@ -194,9 +196,10 @@ class AIService {
     onToken = () => {},
     onDone = () => {}
   }) {
+    const firstName = extractFirstName(userName);
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge', difficulty: 'Medium' };
     const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump } = this._buildPromptContext({
-      problem, problemSlug, language, code, errorMessage, userQuery, history, userName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork
+      problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork
     });
 
     const geminiKey = this.getGeminiKey(apiKey);
@@ -235,7 +238,7 @@ class AIService {
 
     const fallbackText = this.generateFallbackSocraticResponse({
       problem, language, errorMessage: cleanedErrorInfo.cleanedError || errorMessage,
-      cleanedErrorInfo, userQuery, history, userRequestedDump, userName, hasScreenImage: !!screenImageBase64
+      cleanedErrorInfo, userQuery, history, userRequestedDump, userName: firstName, hasScreenImage: !!screenImageBase64
     });
 
     onMeta({ provider: 'Fallback', modelUsed: 'AURA-Local-Fallback', cleanedErrorInfo, mode });
@@ -258,27 +261,28 @@ class AIService {
     return finalPayload;
   }
 
-  generateFallbackSocraticResponse({ problem, language, errorMessage, cleanedErrorInfo, userQuery, userRequestedDump, userName = 'Saanvi', hasScreenImage = false }) {
+  generateFallbackSocraticResponse({ problem, language, errorMessage, cleanedErrorInfo, userQuery, userRequestedDump, userName = 'Developer', hasScreenImage = false }) {
+    const firstName = extractFirstName(userName);
     const queryLower = (userQuery || '').toLowerCase();
     const errorLower = (errorMessage || '').toLowerCase();
 
     if (userRequestedDump) {
-      return `Okay ${userName}, rather than giving you the full code for **${problem.title}**, let's build it step by step: what data structure lets you look up complements in $O(1)$ average time?`;
+      return `Okay ${firstName}, rather than giving you the full code for **${problem.title}**, let's build it step by step: what data structure lets you look up complements in $O(1)$ average time?`;
     }
     if (cleanedErrorInfo && cleanedErrorInfo.hasError && cleanedErrorInfo.mappedErrors.length > 0) {
       const firstErr = cleanedErrorInfo.mappedErrors[0];
-      return `${userName}, your **${language}** compiler flagged Line ${firstErr.editorLine}: \`${firstErr.message}\`. What type or syntax should be on that line?`;
+      return `${firstName}, your **${language}** compiler flagged Line ${firstErr.editorLine}: \`${firstErr.message}\`. What type or syntax should be on that line?`;
     }
     if (errorLower.includes('out of bounds')) {
-      return `${userName}, check your loop boundary—are you using \`<=\` instead of \`<\` on the array length?`;
+      return `${firstName}, check your loop boundary—are you using \`<=\` instead of \`<\` on the array length?`;
     }
     if (hasScreenImage) {
-      return `Okay ${userName}, I can see your workspace for **${problem.title}** (\`${language}\`). Add your Google Gemini API key so I can inspect the live screen pixels and walk through your code with you!`;
+      return `Okay ${firstName}, I can see your workspace for **${problem.title}** (\`${language}\`). Add your Google Gemini API key so I can inspect the live screen pixels and walk through your code with you!`;
     }
     if (queryLower.includes('complexity') || queryLower.includes('optimize')) {
       return `For **${problem.title}**, brute force is $O(N^2)$, while a HashMap brings it down to $O(N)$. What value should we store as the key?`;
     }
-    return `Hi ${userName}! I'm AURA, ready to think through **${problem.title}** with you in \`${language}\`. Tell me your plan in one sentence, and we'll test it against your code!`;
+    return `Hi ${firstName}! I'm AURA, ready to think through **${problem.title}** with you in \`${language}\`. Tell me your plan in one sentence, and we'll test it against your code!`;
   }
 }
 

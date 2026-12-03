@@ -25,7 +25,7 @@ async function runPhase4SocialTests() {
 
   // Connect Client A (Alex) and Client B (Saanvi)
   const clientA = ioClient(`http://localhost:${PORT}`, {
-    auth: { userId: 'usr_alex_social', username: 'Alex Rivera' },
+    auth: { userId: 'usr_alex_social', username: 'Alex Jagdhari' },
     transports: ['websocket']
   });
 
@@ -46,7 +46,7 @@ async function runPhase4SocialTests() {
     // -------------------------------------------------------------
     console.log('\n--- [Test 1] User Presence Tracking ---');
     // Register presence
-    clientA.emit('user:connect', { userId: 'usr_alex_social', username: 'Alex Rivera' });
+    clientA.emit('user:connect', { userId: 'usr_alex_social', username: 'Alex Jagdhari' });
     clientB.emit('user:connect', { userId: 'usr_saanvi_social', username: 'Saanvi Gupta' });
 
     await new Promise((r) => setTimeout(r, 200));
@@ -73,7 +73,7 @@ async function runPhase4SocialTests() {
 
     clientA.emit('session:request', {
       targetId: 'usr_saanvi_social',
-      requesterName: 'Alex Rivera',
+      requesterName: 'Alex Jagdhari',
       problemContext: { title: 'Two Sum', slug: 'two-sum' }
     });
 
@@ -172,7 +172,7 @@ async function runPhase4SocialTests() {
     clientA.emit('voice:send', {
       sessionId: activeSessionId,
       senderId: 'usr_alex_social',
-      senderName: 'Alex Rivera',
+      senderName: 'Alex Jagdhari',
       audioData: 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////FUmpZpkq17GDD0JAe5cqEUt4Qwa8',
       durationSec: 4,
       mimeType: 'audio/webm'

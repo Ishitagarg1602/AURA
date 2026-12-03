@@ -7,16 +7,36 @@ const proactiveAlertsService = require('../services/proactiveAlertsService');
 const graphicalEngine = require('../services/graphicalEngine');
 const independenceScoreService = require('../services/independenceScoreService');
 const auraCognitiveEngine = require('../services/auraCognitiveEngine');
+const userStore = require('../models/UserStore');
+const { extractFirstName } = require('../services/socraticGuardrails');
 const { optionalAuthenticateToken } = require('../middleware/authMiddleware');
 
 function resolveUserId(req) {
   return (req.user && req.user.userId) || req.body?.userId || req.query?.userId || 'guest_user';
 }
 
+function resolveUserName(req) {
+  const explicitName = req.body?.userName;
+  if (explicitName && String(explicitName).trim()) {
+    return extractFirstName(explicitName);
+  }
+  if (req.user && req.user.fullName) {
+    return extractFirstName(req.user.fullName);
+  }
+  const userId = resolveUserId(req);
+  if (userId && userId !== 'guest_user') {
+    const foundUser = userStore.findById(userId);
+    if (foundUser && foundUser.fullName) {
+      return extractFirstName(foundUser.fullName);
+    }
+  }
+  return 'Developer';
+}
+
 // POST /api/aura/talk-ai
 router.post('/talk-ai', optionalAuthenticateToken, async (req, res) => {
   try {
-    const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, userName, screenImageBase64 } = req.body;
+    const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, screenImageBase64 } = req.body;
 
     const response = await aiService.generateSocraticResponse({
       problemSlug,
@@ -27,7 +47,7 @@ router.post('/talk-ai', optionalAuthenticateToken, async (req, res) => {
       history: history || [],
       apiKey: apiKey || null,
       mode: mode || 'partner',
-      userName: userName || 'Saanvi',
+      userName: resolveUserName(req),
       screenImageBase64: screenImageBase64 || null
     });
 
@@ -50,7 +70,7 @@ router.post('/talk-ai/stream', optionalAuthenticateToken, async (req, res) => {
   };
 
   try {
-    const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, userName, screenImageBase64 } = req.body || {};
+    const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, screenImageBase64 } = req.body || {};
 
     await aiService.streamSocraticResponse({
       problemSlug,
@@ -61,7 +81,7 @@ router.post('/talk-ai/stream', optionalAuthenticateToken, async (req, res) => {
       history: history || [],
       apiKey: apiKey || null,
       mode: mode || 'partner',
-      userName: userName || 'Saanvi',
+      userName: resolveUserName(req),
       screenImageBase64: screenImageBase64 || null,
       onMeta: (meta) => sendEvent('meta', meta),
       onToken: (text) => sendEvent('token', { text }),

@@ -56,7 +56,7 @@ async function runPhase3YjsTests() {
     // -------------------------------------------------------------
     console.log('\n--- [Test 2] Remote Cursor Awareness Broadcast ---');
     const awarenessPayload = Buffer.from(JSON.stringify({
-      user: { name: 'Alex Rivera', color: '#6366f1' },
+      user: { name: 'Alex Jagdhari', color: '#6366f1' },
       cursor: { lineNumber: 14, column: 8 }
     }));
 

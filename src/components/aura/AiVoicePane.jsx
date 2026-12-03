@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import ChatGPTVoiceOrb from './ChatGPTVoiceOrb';
+import { useAuth, getUserFirstName } from '../../hooks/useAuth';
 
 export default function AiVoicePane({
   problemSlug,
@@ -7,6 +8,11 @@ export default function AiVoicePane({
   code = '',
   executionState
 }) {
+  const { user } = useAuth();
+  const currentUserId = user?.userId || 'guest_user';
+  const currentUserFirstName = getUserFirstName(user);
+  const prevUserKeyRef = useRef(`${currentUserId}:${currentUserFirstName}`);
+
   const [voiceState, setVoiceState] = useState('standby'); // 'standby' | 'listening' | 'hearing' | 'thinking' | 'speaking' | 'error'
   const [isCallLive, setIsCallLive] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -42,11 +48,25 @@ export default function AiVoicePane({
   const activeTurnRef = useRef(0);
   const screenStreamRef = useRef(null);
   const screenVideoRef = useRef(null);
-  const propsRef = useRef({ problemSlug, language, code, executionState });
+  const propsRef = useRef({
+    problemSlug,
+    language,
+    code,
+    executionState,
+    userId: currentUserId,
+    userName: currentUserFirstName
+  });
 
   useEffect(() => {
-    propsRef.current = { problemSlug, language, code, executionState };
-  }, [problemSlug, language, code, executionState]);
+    propsRef.current = {
+      problemSlug,
+      language,
+      code,
+      executionState,
+      userId: currentUserId,
+      userName: currentUserFirstName
+    };
+  }, [problemSlug, language, code, executionState, currentUserId, currentUserFirstName]);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
@@ -166,7 +186,7 @@ export default function AiVoicePane({
         } else if (msg.type === 'request_screen_snapshot') {
           // On-demand screen capture ONLY when user explicitly asks AURA to look at screen/code
           const frame = captureScreenFrame();
-          const { problemSlug: pSlug, language: lang, code: editorCode } = propsRef.current;
+          const { problemSlug: pSlug, language: lang, code: editorCode, userId: uid, userName: uName } = propsRef.current;
           ws.send(JSON.stringify({
             type: 'screen_snapshot',
             text: msg.text,
@@ -174,7 +194,8 @@ export default function AiVoicePane({
             language: lang || 'JAVA',
             code: editorCode || '',
             errorMessage: getCompilerError(),
-            userName: 'Saanvi',
+            userId: uid || 'guest_user',
+            userName: uName || 'Developer',
             screenImageBase64: frame
           }));
         } else if (msg.type === 'iia_update' && msg.iia) {
@@ -209,6 +230,23 @@ export default function AiVoicePane({
     });
   }, [playNextInQueue]);
 
+  useEffect(() => {
+    const nextUserKey = `${currentUserId}:${currentUserFirstName}`;
+    if (prevUserKeyRef.current === nextUserKey) return;
+    prevUserKeyRef.current = nextUserKey;
+
+    activeTurnRef.current += 1;
+    isThinkingRef.current = false;
+    interruptAiSpeech(false);
+    setTranscript('');
+    setReplyText('');
+    setIiaBadge(null);
+    setErrorMessage(null);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'reset_call' }));
+    }
+  }, [currentUserId, currentUserFirstName, interruptAiSpeech]);
+
   const sendTurnPayload = useCallback(async ({ text = '', audioBlob = null, mimeType = 'audio/webm' }) => {
     try {
       isThinkingRef.current = true;
@@ -227,7 +265,7 @@ export default function AiVoicePane({
         });
       }
 
-      const { problemSlug: pSlug, language: lang, code: editorCode } = propsRef.current;
+      const { problemSlug: pSlug, language: lang, code: editorCode, userId: uid, userName: uName } = propsRef.current;
       ws.send(JSON.stringify({
         type: 'turn',
         text,
@@ -237,7 +275,8 @@ export default function AiVoicePane({
         language: lang || 'JAVA',
         code: editorCode || '',
         errorMessage: getCompilerError(),
-        userName: 'Saanvi',
+        userId: uid || 'guest_user',
+        userName: uName || 'Developer',
         screenAvailable: !!screenStreamRef.current
       }));
     } catch (err) {
