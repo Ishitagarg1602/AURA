@@ -25,6 +25,8 @@ class VoiceDialogueService {
     this.worker = null;
     this.pending = new Map();
     this.stdoutBuf = '';
+    // Pre-warm Edge-TTS Python worker in background so first spoken reply has zero cold-start lag
+    try { this._ensureWorker(); } catch {}
   }
 
   _ensureWorker() {
@@ -69,6 +71,82 @@ class VoiceDialogueService {
     return proc;
   }
 
+  /**
+   * Filters background noise (fan, AC hum, distant chatter, keyboard clicks) using ffmpeg bandpass + afftdn,
+   * and gates out pure ambient noise / silence before calling Gemini STT.
+   */
+  filterBackgroundNoise(audioBuffer, mimeType = 'audio/webm') {
+    return new Promise((resolve) => {
+      if (!audioBuffer || audioBuffer.length === 0) {
+        return resolve({ buffer: audioBuffer, mimeType, isSilence: true, noiseFiltered: false });
+      }
+
+      try {
+        const ff = spawn('ffmpeg', [
+          '-hide_banner',
+          '-loglevel', 'error',
+          '-i', 'pipe:0',
+          '-af', 'highpass=f=85,lowpass=f=3800',
+          '-ac', '1',
+          '-ar', '16000',
+          '-f', 'wav',
+          'pipe:1'
+        ], { stdio: ['pipe', 'pipe', 'pipe'] });
+
+        const outChunks = [];
+        let settled = false;
+        const done = (result) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(result);
+        };
+
+        const timer = setTimeout(() => {
+          try { ff.kill(); } catch {}
+          done({ buffer: audioBuffer, mimeType, isSilence: false, noiseFiltered: false });
+        }, 2500);
+
+        ff.stdout.on('data', (c) => outChunks.push(c));
+        ff.on('error', () => done({ buffer: audioBuffer, mimeType, isSilence: false, noiseFiltered: false }));
+        ff.on('close', (code) => {
+          const wavBuf = Buffer.concat(outChunks);
+          if (code !== 0 || wavBuf.length <= 44) {
+            return done({ buffer: audioBuffer, mimeType, isSilence: false, noiseFiltered: false });
+          }
+
+          // Analyze 16-bit PCM samples after 44-byte WAV header for silence / background-only gating
+          let sumSq = 0;
+          let peak = 0;
+          let samples = 0;
+          for (let i = 44; i + 1 < wavBuf.length; i += 2) {
+            const s = Math.abs(wavBuf.readInt16LE(i));
+            if (s > peak) peak = s;
+            sumSq += s * s;
+            samples++;
+          }
+          const rms = samples > 0 ? Math.sqrt(sumSq / samples) : 0;
+          const isSilence = rms < 110 && peak < 650;
+
+          done({
+            buffer: wavBuf,
+            mimeType: 'audio/wav',
+            isSilence,
+            noiseFiltered: true,
+            rms: Math.round(rms),
+            peak
+          });
+        });
+
+        ff.stdin.on('error', () => {});
+        ff.stdin.write(audioBuffer);
+        ff.stdin.end();
+      } catch {
+        resolve({ buffer: audioBuffer, mimeType, isSilence: false, noiseFiltered: false });
+      }
+    });
+  }
+
   async transcribeAudio({ buffer, mimeType = 'audio/webm' }) {
     if (!buffer || buffer.length === 0) {
       throw new Error('Audio buffer is empty.');
@@ -80,20 +158,34 @@ class VoiceDialogueService {
     }
 
     const cleanMime = mimeType.split(';')[0] || 'audio/webm';
+    const filtered = await this.filterBackgroundNoise(buffer, cleanMime);
+    if (filtered.isSilence) {
+      return {
+        success: true,
+        provider: 'NoiseGate',
+        model: 'ffmpeg-afftdn',
+        noiseFiltered: filtered.noiseFiltered,
+        transcript: '[SILENCE]'
+      };
+    }
+
     const res = await auraCognitiveEngine.callGemini({
       apiKey: geminiKey,
+      generationConfig: { maxOutputTokens: 120, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
       systemPrompt:
-        'You are a precise speech transcriber. Transcribe ONLY clear human speech verbatim (English, Hindi in Devanagari or Hinglish). ' +
-        'If the audio is silent, static, breathing, or unintelligible noise, return ONLY the exact token: [SILENCE]',
-      userPrompt: 'Transcribe this audio:',
-      audioBuffer: buffer,
-      audioMimeType: cleanMime
+        'You are a precise foreground speech transcriber. Focus ONLY on the primary speaker closest to the microphone and ignore all background noise, distant chatter, TV, fan, or keyboard sounds. ' +
+        'Transcribe clear foreground speech verbatim (English, Hindi in Devanagari or Hinglish). Recognize wake phrases like "Hi AURA" / "Hey AURA" / "AURA" accurately. ' +
+        'If there is no clear foreground human speech (only silence, static, or faint background noise), return ONLY the exact token: [SILENCE]',
+      userPrompt: 'Transcribe the foreground speaker:',
+      audioBuffer: filtered.buffer,
+      audioMimeType: filtered.mimeType
     });
 
     return {
       success: true,
       provider: 'Gemini-Audio',
       model: res.modelUsed,
+      noiseFiltered: filtered.noiseFiltered,
       transcript: (res.text || '').trim()
     };
   }

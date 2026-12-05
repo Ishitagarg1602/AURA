@@ -1,7 +1,7 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const problemStore = require('../models/ProblemStore');
 
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
+const GEMINI_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
 
 class AuraCognitiveEngine {
   constructor() {
@@ -137,7 +137,7 @@ class AuraCognitiveEngine {
   /**
    * Runs Gemini multimodal reasoning over screen + code + voice/text.
    */
-  async callGemini({ apiKey, systemPrompt, userPrompt, screenImageBase64 = null, audioBuffer = null, audioMimeType = 'audio/webm' }) {
+  async callGemini({ apiKey, systemPrompt, userPrompt, screenImageBase64 = null, audioBuffer = null, audioMimeType = 'audio/webm', generationConfig = null }) {
     const genAI = new GoogleGenerativeAI(apiKey);
     const parts = [{ text: `${systemPrompt}\n\n${userPrompt}` }];
 
@@ -164,7 +164,8 @@ class AuraCognitiveEngine {
     let lastErr = null;
     for (const modelName of GEMINI_MODELS) {
       try {
-        const model = genAI.getGenerativeModel({ model: modelName });
+        const modelOpts = generationConfig ? { model: modelName, generationConfig } : { model: modelName };
+        const model = genAI.getGenerativeModel(modelOpts);
         const result = await model.generateContent(parts);
         return { text: result.response.text(), modelUsed: `Gemini (${modelName})` };
       } catch (err) {
@@ -174,7 +175,7 @@ class AuraCognitiveEngine {
     throw lastErr || new Error('Gemini generation failed');
   }
 
-  async *streamGemini({ apiKey, systemPrompt, userPrompt, screenImageBase64 = null }) {
+  async *streamGemini({ apiKey, systemPrompt, userPrompt, screenImageBase64 = null, generationConfig = null }) {
     const genAI = new GoogleGenerativeAI(apiKey);
     const parts = [{ text: `${systemPrompt}\n\n${userPrompt}` }];
 
@@ -192,7 +193,8 @@ class AuraCognitiveEngine {
     let lastErr = null;
     for (const modelName of GEMINI_MODELS) {
       try {
-        const model = genAI.getGenerativeModel({ model: modelName });
+        const modelOpts = generationConfig ? { model: modelName, generationConfig } : { model: modelName };
+        const model = genAI.getGenerativeModel(modelOpts);
         const streamResult = await model.generateContentStream(parts);
         for await (const chunk of streamResult.stream) {
           const text = chunk.text();

@@ -34,6 +34,11 @@ export default defineConfig({
         target: 'http://localhost:5000',
         ws: true,
         changeOrigin: true
+      },
+      '/aura-live': {
+        target: 'http://localhost:5000',
+        ws: true,
+        changeOrigin: true
       }
     }
   }

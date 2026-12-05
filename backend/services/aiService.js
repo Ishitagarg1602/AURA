@@ -192,6 +192,7 @@ class AIService {
     iiaSummary = null,
     progressSummary = null,
     isCheckingWork = false,
+    generationConfig = null,
     onMeta = () => {},
     onToken = () => {},
     onDone = () => {}
@@ -209,7 +210,7 @@ class AIService {
         let modelUsed = 'Gemini';
         let metaSent = false;
 
-        for await (const chunk of auraCognitiveEngine.streamGemini({ apiKey: geminiKey, systemPrompt, userPrompt, screenImageBase64 })) {
+        for await (const chunk of auraCognitiveEngine.streamGemini({ apiKey: geminiKey, systemPrompt, userPrompt, screenImageBase64, generationConfig })) {
           if (!metaSent) {
             modelUsed = chunk.modelUsed;
             onMeta({ provider: 'Gemini', modelUsed, cleanedErrorInfo, mode });

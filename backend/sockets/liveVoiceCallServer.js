@@ -113,7 +113,7 @@ function initLiveVoiceServer(httpServer) {
           audioBuffer = Buffer.from(cleanB64, 'base64');
         }
 
-        if (!userText && (!audioBuffer || audioBuffer.length < 1500)) {
+        if (!userText && (!audioBuffer || audioBuffer.length < 900)) {
           if (audioBuffer) send({ type: 'silence_ignored', turnId });
           return;
         }
@@ -207,6 +207,7 @@ function initLiveVoiceServer(httpServer) {
           iiaSummary,
           progressSummary,
           isCheckingWork: checkingWork,
+          generationConfig: { maxOutputTokens: 220, temperature: 0.6, thinkingConfig: { thinkingBudget: 0 } },
           onMeta: (meta) => { if (!isCancelled()) send({ type: 'ai_meta', turnId, ...meta }); },
           onToken: (delta) => {
             if (isCancelled()) return;
