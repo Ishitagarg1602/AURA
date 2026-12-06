@@ -44,6 +44,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   const candidateQueueRef = useRef([]);
   const localAudioStreamRef = useRef(null);
   const remoteAudioElemRef = useRef(null);
+  const screenFrameTimerRef = useRef(null);
   const rtcConfigRef = useRef(DEFAULT_RTC_CONFIG);
   const remotePeerIdRef = useRef(null);
   const p2pAudioConnectedRef = useRef(false);
@@ -502,10 +503,51 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     }
   }, [socket, sessionId, userId, cleanupCallMedia]);
 
+  const stopScreenFrameRelay = useCallback(() => {
+    if (screenFrameTimerRef.current) {
+      clearInterval(screenFrameTimerRef.current);
+      screenFrameTimerRef.current = null;
+    }
+  }, []);
+
+  const startScreenFrameRelay = useCallback((stream) => {
+    stopScreenFrameRelay();
+    if (!stream || !socket || !sessionId) return;
+    try {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      video.play().catch(() => {});
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      screenFrameTimerRef.current = setInterval(() => {
+        if (!socket || !sessionId || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+        try {
+          const maxW = 960;
+          const scale = Math.min(1, maxW / video.videoWidth);
+          canvas.width = Math.round(video.videoWidth * scale);
+          canvas.height = Math.round(video.videoHeight * scale);
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const frameData = canvas.toDataURL('image/jpeg', 0.62);
+          socket.emit('screenshare:frame', {
+            sessionId,
+            senderId: userId,
+            senderName: userName || 'Friend',
+            frameData
+          });
+        } catch {}
+      }, 350);
+    } catch {}
+  }, [socket, sessionId, userId, userName, stopScreenFrameRelay]);
+
   // Automatically tear down active WebRTC call/screen-share if the collaboration session ends
   useEffect(() => {
     if (!sessionId) {
       cleanupCallMedia();
+      stopScreenFrameRelay();
       setLocalStream((prev) => {
         if (prev) prev.getTracks().forEach((t) => t.stop());
         return null;
@@ -518,7 +560,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       });
       setRemoteFrameData(null);
     }
-  }, [sessionId, cleanupCallMedia]);
+  }, [sessionId, cleanupCallMedia, stopScreenFrameRelay]);
 
   /**
    * =========================================================================
@@ -548,6 +590,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
 
       setLocalStream(stream);
       setIsSharing(true);
+      startScreenFrameRelay(stream);
 
       const pc = getOrCreatePeerConnection(targetUserId);
       const existingSenders = pc.getSenders();
@@ -595,6 +638,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   }, [getOrCreatePeerConnection, socket, sessionId, userId, userName]);
 
   const stopScreenShare = useCallback((targetUserId) => {
+    stopScreenFrameRelay();
     if (localStream) {
       localStream.getTracks().forEach((track) => track.stop());
       setLocalStream(null);

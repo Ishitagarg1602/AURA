@@ -15,6 +15,11 @@ export default function ScreenShareViewer({
   const localVideoRef = useRef(null);
   const containerRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hasDecodedVideo, setHasDecodedVideo] = useState(false);
+
+  useEffect(() => {
+    setHasDecodedVideo(false);
+  }, [remoteStream, isReceiving]);
 
   // Attach remote stream using Callback Ref to ensure immediate binding on mount
   const setRemoteVideoRef = useCallback((node) => {
@@ -192,41 +197,52 @@ export default function ScreenShareViewer({
       >
         {/* Remote Screen Stream */}
         {isReceiving ? (
-          hasActiveRemoteWebRTC ? (
-            <video
-              ref={setRemoteVideoRef}
-              autoPlay
-              playsInline
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                display: 'block'
-              }}
-            />
-          ) : remoteFrameData ? (
-            <img
-              src={remoteFrameData}
-              alt={`${targetFriendName}'s Live Screen`}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'contain',
-                display: 'block'
-              }}
-            />
-          ) : (
-            <div
-              style={{
-                padding: '24px',
-                textAlign: 'center',
-                color: 'var(--text-secondary)',
-                fontSize: '0.85rem'
-              }}
-            >
-              Connecting to {targetFriendName}'s live screen stream...
-            </div>
-          )
+          <>
+            {hasActiveRemoteWebRTC && (
+              <video
+                ref={setRemoteVideoRef}
+                autoPlay
+                muted
+                playsInline
+                onLoadedData={(e) => {
+                  if (e.currentTarget.videoWidth > 0) setHasDecodedVideo(true);
+                }}
+                onPlaying={(e) => {
+                  if (e.currentTarget.videoWidth > 0) setHasDecodedVideo(true);
+                }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  display: hasDecodedVideo ? 'block' : 'none'
+                }}
+              />
+            )}
+            {!hasDecodedVideo && remoteFrameData && (
+              <img
+                src={remoteFrameData}
+                alt={`${targetFriendName}'s Live Screen`}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  display: 'block'
+                }}
+              />
+            )}
+            {!hasDecodedVideo && !remoteFrameData && (
+              <div
+                style={{
+                  padding: '24px',
+                  textAlign: 'center',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.85rem'
+                }}
+              >
+                Connecting to {targetFriendName}'s live screen stream...
+              </div>
+            )}
+          </>
         ) : isSharing ? (
           <div
             style={{
