@@ -359,14 +359,16 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   useEffect(() => {
     if (!sessionId) {
       cleanupCallMedia();
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((t) => t.stop());
-        localStreamRef.current = null;
-      }
-      setLocalStream(null);
+      setLocalStream((prev) => {
+        if (prev) prev.getTracks().forEach((t) => t.stop());
+        return null;
+      });
       setIsSharing(false);
       setIsReceiving(false);
-      setRemoteStream(null);
+      setRemoteStream((prev) => {
+        if (prev) prev.getTracks().forEach((t) => t.stop());
+        return null;
+      });
       setRemoteFrameData(null);
     }
   }, [sessionId, cleanupCallMedia]);
