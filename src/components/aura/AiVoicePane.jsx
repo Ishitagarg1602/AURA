@@ -605,14 +605,12 @@ export default function AiVoicePane({
     stopAllSpeechAndInvalidate(true);
     releaseMicCapture();
     setVoiceState('standby');
-    startWakeStandby();
-  }, [releaseMicCapture, startWakeStandby, stopAllSpeechAndInvalidate]);
+  }, [releaseMicCapture, stopAllSpeechAndInvalidate]);
 
   useEffect(() => {
-    startWakeStandby();
+    // Voice activates ONLY when the user explicitly clicks the AURA Orb (no "Hi AURA" background wake listening)
     const unlockOnce = () => {
       unlockAudioPlayback();
-      if (!isVoiceActiveRef.current && !wakeActiveRef.current) startWakeStandby();
       window.removeEventListener('pointerdown', unlockOnce);
     };
     window.addEventListener('pointerdown', unlockOnce);
@@ -624,7 +622,7 @@ export default function AiVoicePane({
       if (wakeRecRef.current) { try { wakeRecRef.current.onend = null; wakeRecRef.current.abort(); } catch {} }
       if (wsRef.current) { try { wsRef.current.close(); wsRef.current = null; } catch {} }
     };
-  }, [releaseMicCapture, startWakeStandby, unlockAudioPlayback]);
+  }, [releaseMicCapture, unlockAudioPlayback]);
 
   const toggleScreenWatch = async () => {
     if (isScreenActive) {

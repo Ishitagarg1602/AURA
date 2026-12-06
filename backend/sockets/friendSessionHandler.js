@@ -27,14 +27,15 @@ function registerFriendSessionHandlers(io, socket) {
     const email = data.email || '';
     const avatar = data.avatar || '';
 
-    // Sync Google/Vercel authenticated user into Hugging Face userStore so friend search by email works
-    if (email && userId !== 'guest_user') {
+    // Sync Google/Vercel authenticated user into Hugging Face userStore so friend search by email or name works
+    if (userId && userId !== 'guest_user') {
       try {
-        if (!userStore.findByEmail(email) && !userStore.findById(userId)) {
+        if (!userStore.findById(userId) && (!email || !userStore.findByEmail(email))) {
+          const safeEmail = email ? email.toLowerCase() : `${userId}@aura.live`;
           userStore.users.set(userId, {
             userId,
-            email: email.toLowerCase(),
-            username: email.split('@')[0],
+            email: safeEmail,
+            username: email ? email.split('@')[0] : username.toLowerCase().replace(/\s+/g, '_'),
             fullName: username,
             avatar: avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(username)}`,
             role: 'Developer',

@@ -324,26 +324,52 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     }
   }, [isMuted]);
 
-  const endLiveCall = useCallback((targetUserId) => {
+  const cleanupCallMedia = useCallback(() => {
     soundEffects.stopRingtone();
     if (localAudioStreamRef.current) {
       localAudioStreamRef.current.getTracks().forEach((t) => t.stop());
       localAudioStreamRef.current = null;
     }
+    setRemoteAudioStream((prev) => {
+      if (prev) prev.getTracks().forEach((t) => t.stop());
+      return null;
+    });
     setIsCallActive(false);
     setIsCalling(false);
     setIsMuted(false);
-    setRemoteAudioStream(null);
+    setIncomingCall(null);
 
     if (peerConnectionRef.current) {
-      peerConnectionRef.current.close();
+      try { peerConnectionRef.current.close(); } catch {}
       peerConnectionRef.current = null;
     }
+    candidateQueueRef.current = [];
+  }, []);
+
+  const endLiveCall = useCallback((targetUserId) => {
+    cleanupCallMedia();
 
     if (socket && sessionId) {
       socket.emit('webrtc:stop_share', { sessionId, targetUserId, senderId: userId, mode: 'call' });
+      socket.emit('webrtc:call_hangup', { sessionId, targetUserId, senderId: userId });
     }
-  }, [socket, sessionId, userId]);
+  }, [socket, sessionId, userId, cleanupCallMedia]);
+
+  // Automatically tear down active WebRTC call/screen-share if the collaboration session ends
+  useEffect(() => {
+    if (!sessionId) {
+      cleanupCallMedia();
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
+      }
+      setLocalStream(null);
+      setIsSharing(false);
+      setIsReceiving(false);
+      setRemoteStream(null);
+      setRemoteFrameData(null);
+    }
+  }, [sessionId, cleanupCallMedia]);
 
   /**
    * =========================================================================
@@ -569,11 +595,13 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
         setRemoteStream(null);
         setRemoteFrameData(null);
       } else {
-        setIsCallActive(false);
-        setIsCalling(false);
-        setRemoteAudioStream(null);
-        soundEffects.stopRingtone();
+        cleanupCallMedia();
       }
+    };
+
+    const handleCallEnded = () => {
+      console.log('[WebRTC] Remote peer ended voice call');
+      cleanupCallMedia();
     };
 
     // Handle Fail-Safe Canvas Image Frame Broadcast from Remote Peer
@@ -591,6 +619,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     socket.on('webrtc:answer_received', handleAnswerReceived);
     socket.on('webrtc:ice_candidate_received', handleIceCandidateReceived);
     socket.on('webrtc:screen_share_stopped', handleScreenShareStopped);
+    socket.on('webrtc:call_ended', handleCallEnded);
     socket.on('screenshare:frame_received', handleScreenFrameReceived);
 
     return () => {
@@ -601,9 +630,10 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       socket.off('webrtc:answer_received', handleAnswerReceived);
       socket.off('webrtc:ice_candidate_received', handleIceCandidateReceived);
       socket.off('webrtc:screen_share_stopped', handleScreenShareStopped);
+      socket.off('webrtc:call_ended', handleCallEnded);
       socket.off('screenshare:frame_received', handleScreenFrameReceived);
     };
-  }, [socket, sessionId, userId, getOrCreatePeerConnection, drainCandidateQueue]);
+  }, [socket, sessionId, userId, getOrCreatePeerConnection, drainCandidateQueue, cleanupCallMedia]);
 
   return {
     isSharing,

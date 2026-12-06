@@ -1077,13 +1077,23 @@ export default function TalkWithFriendPane({
                           <div style={{ fontSize: '0.7rem', color: '#34d399' }}>● Online & Ready</div>
                         </div>
                       </div>
-                      <button
-                        onClick={() => handleStartSession({ userId: peer.userId, fullName: displayName })}
-                        disabled={isPending}
-                        style={{ padding: '6px 12px', backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, cursor: isPending ? 'not-allowed' : 'pointer', opacity: isPending ? 0.6 : 1 }}
-                      >
-                        {isPending ? 'Requesting...' : 'Start Session'}
-                      </button>
+                      <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                        {peer.userId !== 'guest_user' && (
+                          <button
+                            onClick={() => handleAddFriend(null, peer.email || peer.userId || displayName)}
+                            style={{ padding: '6px 10px', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '8px', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                          >
+                            + Add Friend
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleStartSession({ userId: peer.userId, fullName: displayName })}
+                          disabled={isPending}
+                          style={{ padding: '6px 12px', backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, cursor: isPending ? 'not-allowed' : 'pointer', opacity: isPending ? 0.6 : 1 }}
+                        >
+                          {isPending ? 'Requesting...' : 'Start Session'}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}

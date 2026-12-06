@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { getRealtimeHttpBase } from '../utils/realtimeConfig';
 
 /**
  * Custom React Hook for Voice Recording using MediaRecorder Browser API
@@ -158,7 +159,7 @@ export function useVoiceRecorder() {
         });
       } else {
         // Send via REST fallback endpoint
-        const response = await fetch('/api/voice/upload', {
+        const response = await fetch(`${getRealtimeHttpBase()}/api/voice/upload`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)

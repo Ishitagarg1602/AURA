@@ -31,7 +31,20 @@ class FriendStore {
   }
 
   sendRequest(requesterId, targetEmailOrId) {
-    const targetUser = userStore.findByEmail(targetEmailOrId) || userStore.findById(targetEmailOrId);
+    const rawQuery = String(targetEmailOrId || '').trim();
+    const q = rawQuery.toLowerCase();
+    let targetUser = userStore.findByEmail(rawQuery) || userStore.findById(rawQuery);
+
+    if (!targetUser && q) {
+      const all = userStore.getAllUsers();
+      targetUser = all.find(
+        (u) =>
+          (u.fullName && u.fullName.toLowerCase() === q) ||
+          (u.username && u.username.toLowerCase() === q) ||
+          (u.fullName && u.fullName.toLowerCase().includes(q))
+      );
+    }
+
     if (!targetUser) {
       throw new Error('Target user not found.');
     }

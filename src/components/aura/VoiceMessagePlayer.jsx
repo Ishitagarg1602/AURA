@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { getRealtimeHttpBase } from '../../utils/realtimeConfig';
 
 export default function VoiceMessagePlayer({ message, currentUserId }) {
   const [isPlaying, setIsPlaying] = useState(false);
@@ -18,7 +19,7 @@ export default function VoiceMessagePlayer({ message, currentUserId }) {
   const audioSrc = message.audioData && message.audioData.startsWith('data:')
     ? message.audioData
     : cleanFilename
-    ? `/api/voice/audio/${cleanFilename}`
+    ? `${getRealtimeHttpBase()}/api/voice/audio/${cleanFilename}`
     : (message.audioUrl || '');
 
   const formatSecs = (sec) => {
