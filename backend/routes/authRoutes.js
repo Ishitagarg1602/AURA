@@ -6,12 +6,24 @@ const userStore = require('../models/UserStore');
 const jwtUtils = require('../utils/jwtUtils');
 const { authenticateToken } = require('../middleware/authMiddleware');
 
+function signUserToken(user) {
+  return jwtUtils.sign({
+    userId: user.userId,
+    email: user.email,
+    fullName: user.fullName,
+    username: user.username,
+    avatar: user.avatar,
+    role: user.role,
+    isAdmin: !!user.isAdmin
+  });
+}
+
 // POST /api/auth/register
 router.post('/register', (req, res) => {
   try {
     const { email, password, fullName, avatar } = req.body;
     const user = userStore.createUser({ email, password, fullName, avatar });
-    const token = jwtUtils.sign({ userId: user.userId, email: user.email });
+    const token = signUserToken(user);
 
     return res.status(201).json({
       success: true,
@@ -37,7 +49,7 @@ router.post('/login', (req, res) => {
       return res.status(401).json({ success: false, error: 'Invalid email or password credentials.' });
     }
 
-    const token = jwtUtils.sign({ userId: user.userId, email: user.email });
+    const token = signUserToken(user);
     return res.json({
       success: true,
       message: 'Login successful.',
@@ -134,7 +146,7 @@ router.get('/google/callback', async (req, res) => {
       fullName: infoData.name || infoData.email.split('@')[0],
       avatar: infoData.picture
     });
-    const token = jwtUtils.sign({ userId: user.userId, email: user.email });
+    const token = signUserToken(user);
     return res.redirect(`/?auth_token=${encodeURIComponent(token)}`);
   } catch (err) {
     return res.redirect('/?auth_error=' + encodeURIComponent(err.message || 'Google OAuth failed.'));
@@ -194,7 +206,7 @@ router.post('/google', async (req, res) => {
       avatar: verifiedAvatar
     });
 
-    const token = jwtUtils.sign({ userId: user.userId, email: user.email });
+    const token = signUserToken(user);
     return res.json({
       success: true,
       verifiedByGoogle: true,
