@@ -7,6 +7,18 @@ const SEED_FILE_PATH = path.join(__dirname, 'problems.json');
  * Loads problem dataset from problems.json or imports custom dataset JSON/CSV.
  */
 function loadDataset(customFilePath = null) {
+  if (!customFilePath) {
+    try {
+      const bundled = require('./problems.json');
+      if (Array.isArray(bundled) && bundled.length > 0) {
+        console.log(`[DatasetLoader] Successfully loaded ${bundled.length} problems from problems.json.`);
+        return bundled;
+      }
+    } catch (err) {
+      console.warn(`[DatasetLoader] Direct require fallback to fs: ${err.message}`);
+    }
+  }
+
   const targetPath = customFilePath || SEED_FILE_PATH;
   
   if (!fs.existsSync(targetPath)) {
