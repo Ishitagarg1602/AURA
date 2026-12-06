@@ -300,6 +300,24 @@ export default function TalkWithFriendPane({
     }
   };
 
+  // Remove saved friend explicitly
+  const handleRemoveFriend = async (friend) => {
+    if (!window.confirm(`Remove ${friend.fullName || 'this friend'} from your friends list?`)) return;
+    try {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/friends/${encodeURIComponent(friend.userId)}?userId=${encodeURIComponent(currentUserId)}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        fetchFriends();
+      } else {
+        alert(data.error || 'Could not remove friend.');
+      }
+    } catch (err) {
+      alert(`⚠️ ${err.message}`);
+    }
+  };
+
   // Compute friend's profile in active session
   const activeFriendId = activeSession
     ? activeSession.requesterId === currentUserId
@@ -1226,30 +1244,47 @@ export default function TalkWithFriendPane({
                     </div>
                   </div>
 
-                  {/* Start Session Action */}
-                  <button
-                    onClick={() => handleStartSession(friend)}
-                    disabled={isPending}
-                    style={{
-                      padding: '7px 14px',
-                      backgroundColor: online ? 'var(--accent-color)' : 'var(--bg-secondary)',
-                      color: online ? '#fff' : 'var(--text-secondary)',
-                      border: online ? 'none' : '1px solid var(--border-color)',
-                      borderRadius: '8px',
-                      fontSize: '0.78rem',
-                      fontWeight: 700,
-                      cursor: isPending ? 'not-allowed' : 'pointer',
-                      opacity: isPending ? 0.6 : 1,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      whiteSpace: 'nowrap',
-                      boxShadow: online ? 'var(--aura-glow)' : 'none',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <span>{isPending ? 'Requesting...' : 'Start Session'}</span>
-                  </button>
+                  {/* Start Session & Remove Actions */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    <button
+                      onClick={() => handleStartSession(friend)}
+                      disabled={isPending}
+                      style={{
+                        padding: '7px 14px',
+                        backgroundColor: online ? 'var(--accent-color)' : 'var(--bg-secondary)',
+                        color: online ? '#fff' : 'var(--text-secondary)',
+                        border: online ? 'none' : '1px solid var(--border-color)',
+                        borderRadius: '8px',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: isPending ? 'not-allowed' : 'pointer',
+                        opacity: isPending ? 0.6 : 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        whiteSpace: 'nowrap',
+                        boxShadow: online ? 'var(--aura-glow)' : 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <span>{isPending ? 'Requesting...' : 'Start Session'}</span>
+                    </button>
+                    <button
+                      onClick={() => handleRemoveFriend(friend)}
+                      title="Remove Friend"
+                      style={{
+                        padding: '7px 8px',
+                        backgroundColor: 'transparent',
+                        color: 'var(--text-muted)',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: '8px',
+                        fontSize: '0.72rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
               );
             })}

@@ -1,9 +1,49 @@
+const fs = require('fs');
+const path = require('path');
 const userStore = require('./UserStore');
+
+const FRIENDSHIPS_FILE = process.env.VERCEL
+  ? path.join('/tmp', 'aura-uploads', 'friendships.json')
+  : path.join(__dirname, '..', 'uploads', 'friendships.json');
 
 class FriendStore {
   constructor() {
-    // Real user friendships only (no pre-seeded fake friendships)
     this.friendships = [];
+    this._loadFromDisk();
+  }
+
+  _loadFromDisk() {
+    try {
+      if (!fs.existsSync(FRIENDSHIPS_FILE)) return;
+      const raw = fs.readFileSync(FRIENDSHIPS_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        this.friendships = parsed;
+      }
+    } catch (err) {
+      console.warn('[FriendStore] Failed loading friendships.json:', err.message);
+    }
+  }
+
+  _saveToDisk() {
+    try {
+      const dir = path.dirname(FRIENDSHIPS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(FRIENDSHIPS_FILE, JSON.stringify(this.friendships, null, 2), 'utf8');
+    } catch (err) {
+      console.warn('[FriendStore] Failed persisting friendships.json:', err.message);
+    }
+  }
+
+  _snapshotProfile(user) {
+    if (!user) return null;
+    return {
+      userId: user.userId,
+      fullName: user.fullName || user.username || 'Developer',
+      username: user.username || (user.email ? user.email.split('@')[0] : 'developer'),
+      email: user.email || '',
+      avatar: user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user.fullName || user.userId)}`
+    };
   }
 
   getFriends(userId) {
@@ -13,11 +53,17 @@ class FriendStore {
       if (f.status !== 'ACCEPTED') continue;
 
       let friendId = null;
-      if (f.userA === userId) friendId = f.userB;
-      else if (f.userB === userId) friendId = f.userA;
+      let fallbackProfile = null;
+      if (f.userA === userId) {
+        friendId = f.userB;
+        fallbackProfile = f.userBProfile;
+      } else if (f.userB === userId) {
+        friendId = f.userA;
+        fallbackProfile = f.userAProfile;
+      }
 
       if (friendId) {
-        const userProfile = userStore.findById(friendId);
+        const userProfile = userStore.findById(friendId) || fallbackProfile;
         if (userProfile) {
           friends.push({
             ...userProfile,
@@ -53,7 +99,6 @@ class FriendStore {
       throw new Error('You cannot add yourself as a friend.');
     }
 
-    // Check existing
     const existing = this.friendships.find(
       f => (f.userA === requesterId && f.userB === targetUser.userId) ||
            (f.userA === targetUser.userId && f.userB === requesterId)
@@ -66,15 +111,19 @@ class FriendStore {
       return existing;
     }
 
+    const requesterUser = userStore.findById(requesterId);
     const newFriendship = {
       id: `fr_${Date.now()}`,
       userA: requesterId,
       userB: targetUser.userId,
+      userAProfile: this._snapshotProfile(requesterUser),
+      userBProfile: this._snapshotProfile(targetUser),
       status: 'PENDING',
       createdAt: new Date().toISOString()
     };
 
     this.friendships.push(newFriendship);
+    this._saveToDisk();
     return newFriendship;
   }
 
@@ -88,7 +137,22 @@ class FriendStore {
     }
 
     friendship.status = 'ACCEPTED';
+    if (!friendship.userAProfile) friendship.userAProfile = this._snapshotProfile(userStore.findById(friendship.userA));
+    if (!friendship.userBProfile) friendship.userBProfile = this._snapshotProfile(userStore.findById(friendship.userB));
+    this._saveToDisk();
     return friendship;
+  }
+
+  removeFriend(userId, friendId) {
+    const before = this.friendships.length;
+    this.friendships = this.friendships.filter(
+      f => !((f.userA === userId && f.userB === friendId) || (f.userA === friendId && f.userB === userId))
+    );
+    if (this.friendships.length !== before) {
+      this._saveToDisk();
+      return true;
+    }
+    return false;
   }
 
   getIncomingRequests(userId) {
@@ -96,7 +160,7 @@ class FriendStore {
     const pending = [];
     for (const f of this.friendships) {
       if (f.status === 'PENDING' && f.userB === userId) {
-        const sender = userStore.findById(f.userA);
+        const sender = userStore.findById(f.userA) || f.userAProfile;
         if (sender) {
           pending.push({
             friendshipId: f.id,

@@ -87,4 +87,20 @@ router.post('/accept', optionalAuthenticateToken, (req, res) => {
   }
 });
 
+// DELETE /api/friends/:friendId
+router.delete('/:friendId', optionalAuthenticateToken, (req, res) => {
+  try {
+    const userId = (req.user && req.user.userId) || req.query.userId || req.body?.userId || 'guest_user';
+    const { friendId } = req.params;
+    const removed = friendStore.removeFriend(userId, friendId);
+    return res.json({
+      success: true,
+      removed,
+      message: removed ? 'Friend removed.' : 'Friendship not found.'
+    });
+  } catch (err) {
+    return res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;

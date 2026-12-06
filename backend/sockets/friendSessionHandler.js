@@ -42,6 +42,7 @@ function registerFriendSessionHandlers(io, socket) {
             isAdmin: false,
             createdAt: new Date().toISOString()
           });
+          if (typeof userStore._saveToDisk === 'function') userStore._saveToDisk();
         }
       } catch {}
     }
