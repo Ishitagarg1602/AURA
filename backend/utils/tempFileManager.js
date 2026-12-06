@@ -1,16 +1,21 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-const BASE_TEMP_DIR = path.join(__dirname, '..', 'temp');
+const BASE_TEMP_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'aura_temp')
+  : path.join(__dirname, '..', 'temp');
 
 /**
  * Ensures base temporary directory exists.
  */
 function ensureBaseTempDir() {
-  if (!fs.existsSync(BASE_TEMP_DIR)) {
-    fs.mkdirSync(BASE_TEMP_DIR, { recursive: true });
-  }
+  try {
+    if (!fs.existsSync(BASE_TEMP_DIR)) {
+      fs.mkdirSync(BASE_TEMP_DIR, { recursive: true });
+    }
+  } catch {}
 }
 
 /**

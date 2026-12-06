@@ -1,10 +1,13 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const userStore = require('../models/UserStore');
 
 // Directory for storing uploaded voice recording files
-const UPLOAD_DIR = path.join(__dirname, '..', 'uploads', 'voice');
+const UPLOAD_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'aura_uploads', 'voice')
+  : path.join(__dirname, '..', 'uploads', 'voice');
 
 // In-memory index of voice message metadata (persisted to disk as index.json)
 const METADATA_FILE = path.join(UPLOAD_DIR, 'voice_messages.json');
@@ -13,9 +16,11 @@ const METADATA_FILE = path.join(UPLOAD_DIR, 'voice_messages.json');
  * Ensure storage directory exists
  */
 function ensureStorageDirectory() {
-  if (!fs.existsSync(UPLOAD_DIR)) {
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  }
+  try {
+    if (!fs.existsSync(UPLOAD_DIR)) {
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    }
+  } catch {}
 }
 
 /**

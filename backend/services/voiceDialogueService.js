@@ -35,9 +35,11 @@ class VoiceDialogueService {
     } catch {
       this.hasFfmpeg = false;
     }
-    // Pre-warm Edge-TTS and local Whisper Python workers so voice calls have minimal startup lag
-    try { this._ensureWorker(); } catch {}
-    try { this._ensureWhisperWorker(); } catch {}
+    // Pre-warm Edge-TTS and local Whisper Python workers on persistent servers (skip on Vercel serverless)
+    if (!process.env.VERCEL) {
+      try { this._ensureWorker(); } catch {}
+      try { this._ensureWhisperWorker(); } catch {}
+    }
   }
 
   _ensureWhisperWorker() {

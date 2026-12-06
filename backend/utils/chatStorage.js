@@ -1,16 +1,21 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
-const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
+const UPLOADS_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'aura_uploads')
+  : path.join(__dirname, '..', 'uploads');
 const CHAT_INDEX_PATH = path.join(UPLOADS_DIR, 'chat_history.json');
 
 // In-memory chat storage: sessionId -> Array<ChatMessage>
 const chatStore = new Map();
 
 // Ensure uploads directory exists
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
+try {
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+} catch {}
 
 // Load existing chat history from disk
 function loadIndexFromDisk() {
