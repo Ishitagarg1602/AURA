@@ -35,19 +35,28 @@ class HintLadderService {
       ast = null;
     }
 
+    // Fallback lightweight heuristic if Tree-sitter WASM is unavailable (e.g. serverless)
+    const fallbackLoops = (trimmed.match(/\b(for|while)\s*\(/g) || []).length;
+    const fallbackDs = [];
+    if (/\b(HashMap|unordered_map|Map)\b/i.test(trimmed)) fallbackDs.push('HashMap');
+    if (/\b(HashSet|unordered_set|Set)\b/i.test(trimmed)) fallbackDs.push('HashSet');
+    if (/\b(Stack|stack)\b/.test(trimmed)) fallbackDs.push('Stack');
+    if (/\b(Queue|PriorityQueue|deque|queue)\b/.test(trimmed)) fallbackDs.push('Queue/Heap');
+
     const metrics = ast?.astMetrics || {
-      maxLoopDepth: 0,
-      loopCount: 0,
+      maxLoopDepth: fallbackLoops >= 2 ? 2 : fallbackLoops,
+      loopCount: fallbackLoops,
       recursionDetected: false,
-      dataStructuresDetected: [],
+      dataStructuresDetected: fallbackDs,
       syntaxErrors: [],
-      estimatedComplexity: 'O(1)'
+      estimatedComplexity: fallbackLoops >= 2 ? 'O(n^2)' : (fallbackLoops === 1 ? 'O(n)' : 'O(1)')
     };
     const mismatches = ast?.mismatches || [];
     const hasCompilerErr = Boolean(errorMessage && String(errorMessage).trim());
     const hasSyntaxErr = (metrics.syntaxErrors || []).length > 0;
     const dsList = metrics.dataStructuresDetected || [];
     const hasOptimalDs = dsList.some(d => /map|set|stack|queue|heap|deque/i.test(d));
+    const hasMeaningfulReturn = /\breturn\b/i.test(bodyLines.join('\n'));
     const meaningfulCount = bodyLines.length;
 
     let recommendedTier = 1;
@@ -58,6 +67,10 @@ class HintLadderService {
       recommendedTier = 1;
       stageLabel = 'Starting Out';
       diagnosis = 'You have only the starter signature so far—Tier 1 helps frame what each variable/step means.';
+    } else if (!hasCompilerErr && !hasSyntaxErr && meaningfulCount >= 5 && (metrics.loopCount >= 1 || metrics.recursionDetected) && hasMeaningfulReturn && metrics.maxLoopDepth <= 1) {
+      recommendedTier = 5;
+      stageLabel = `Solution Looks Complete (${metrics.estimatedComplexity})`;
+      diagnosis = `Your implementation looks complete (${meaningfulCount} lines${dsList.length ? `, using ${dsList.join(', ')}` : ''}). Run & Submit your code, or unlock Tier 5 only for an edge-case double-check!`;
     } else if (metrics.maxLoopDepth >= 2) {
       recommendedTier = 4;
       stageLabel = `Nested Loop Bottleneck (${metrics.estimatedComplexity})`;

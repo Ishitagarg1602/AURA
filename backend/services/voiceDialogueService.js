@@ -6,13 +6,27 @@ const auraCognitiveEngine = require('./auraCognitiveEngine');
 
 const { extractFirstName } = require('./socraticGuardrails');
 
-const UNIFIED_VOICE = 'hi-IN-SwaraNeural';
+const HINDI_VOICE = 'hi-IN-SwaraNeural';
+const ENGLISH_VOICE = 'en-IN-NeerjaNeural';
+
+function selectSpeechVoice(text = '') {
+  return /[\u0900-\u097F]/.test(String(text || '')) ? HINDI_VOICE : ENGLISH_VOICE;
+}
 
 function sanitizeForSpeech(text = '') {
   return String(text || '')
     .replace(/```[\s\S]*?```/g, 'code block omitted')
-    .replace(/\$([A-Za-z0-9^()\\+\-*/\s]+)\$/g, (_, expr) => expr.replace(/O\(([^)]+)\)/gi, 'O of $1').replace(/\^2/g, ' squared'))
+    .replace(/\$([A-Za-z0-9^()\\+\-*/\s]+)\$/g, (_, expr) =>
+      expr.replace(/O\(([^)]+)\)/gi, 'O of $1').replace(/\^2/g, ' squared')
+    )
     .replace(/`([^`]+)`/g, '$1')
+    .replace(/([A-Za-z_]\w*)\[([A-Za-z0-9_]+)\]/g, '$1 of $2')
+    .replace(/([A-Za-z_]\w*)\.([A-Za-z_]\w*)/g, '$1 dot $2')
+    .replace(/!=/g, ' not equal to ')
+    .replace(/<=/g, ' less than or equal to ')
+    .replace(/>=/g, ' greater than or equal to ')
+    .replace(/==/g, ' equals ')
+    .replace(/->/g, ' to ')
     .replace(/[*_#>~|[\]{}]/g, ' ')
     .replace(/[—–]/g, ', ')
     .replace(/\s+/g, ' ')
@@ -394,15 +408,16 @@ class VoiceDialogueService {
   }
 
   /**
-   * Synthesizes spoken audio using ONE unified bilingual voice (hi-IN-SwaraNeural)
-   * via persistent Python Edge-TTS worker (or ElevenLabs if configured).
+   * Synthesizes spoken audio using en-IN-NeerjaNeural for English/Hinglish and hi-IN-SwaraNeural for Devanagari Hindi,
+   * preventing English words from being spelled out or numbers from being read in Hindi ("shunya").
    */
-  async synthesizeSpeech({ text, voice = UNIFIED_VOICE }) {
+  async synthesizeSpeech({ text, voice = null }) {
     if (!text || !text.trim()) {
       throw new Error('Text is required for TTS synthesis.');
     }
 
     const cleanText = sanitizeForSpeech(text);
+    const chosenVoice = voice || selectSpeechVoice(cleanText);
     if (!cleanText) {
       return {
         success: true,
@@ -429,24 +444,24 @@ class VoiceDialogueService {
       }
     }
 
-    const edgeAudio = await this._synthesizeWithWorker(cleanText, voice || UNIFIED_VOICE, '+15%');
+    const edgeAudio = await this._synthesizeWithWorker(cleanText, chosenVoice, '+15%');
     if (edgeAudio && edgeAudio.length > 200) {
       return {
         success: true,
         provider: 'Edge-TTS',
-        voice: voice || UNIFIED_VOICE,
+        voice: chosenVoice,
         mimeType: 'audio/mpeg',
         audioBuffer: edgeAudio
       };
     }
 
     // Retry once if Edge-TTS transient hiccup occurred (restarting worker if wedged)
-    const retryAudio = await this._synthesizeWithWorker(cleanText, voice || UNIFIED_VOICE, '+10%');
+    const retryAudio = await this._synthesizeWithWorker(cleanText, chosenVoice, '+10%');
     if (retryAudio && retryAudio.length > 200) {
       return {
         success: true,
         provider: 'Edge-TTS',
-        voice: voice || UNIFIED_VOICE,
+        voice: chosenVoice,
         mimeType: 'audio/mpeg',
         audioBuffer: retryAudio
       };

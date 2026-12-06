@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { getRealtimeHttpBase } from '../../utils/realtimeConfig';
 
 const DEFAULT_TIERS = [
   { tier: 1, name: 'Problem Reframing & Invariant', penalty: 5 },
@@ -35,7 +36,7 @@ export default function HintLadder({
     try {
       if (showSpinner) setIsLoading(true);
       setError(null);
-      const res = await fetch('/api/aura/hints/adaptive-state', {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/aura/hints/adaptive-state`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -90,7 +91,7 @@ export default function HintLadder({
       if (isRefresh) setRefreshingTier(targetTier);
       setError(null);
 
-      const res = await fetch('/api/aura/hints/unlock', {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/aura/hints/unlock`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -140,7 +141,7 @@ export default function HintLadder({
     try {
       setIsSavingPlan(true);
       setPlanMessage(null);
-      const res = await fetch('/api/aura/hints/plan', {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/aura/hints/plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
