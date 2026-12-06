@@ -488,18 +488,16 @@ export default function AiVoicePane({
         }
 
         if (!isPlayingRef.current && !isThinkingRef.current) {
-          const speechThresh = Math.max(2.4, Math.min(7.5, noiseFloor * 1.45));
+          const speechThresh = Math.max(3.5, Math.min(10, noiseFloor * 1.8));
           const now = Date.now();
           if (rms > speechThresh) {
             lastVoiceAtRef.current = now;
             if (!isRecordingSpeechRef.current) startSegment();
-            else if (now - speechStartedAtRef.current > 6500) {
-              finishSegment();
-            }
           } else {
             if (!isRecordingSpeechRef.current) {
-              noiseFloor = Math.max(1.2, Math.min(4.5, noiseFloor * 0.94 + rms * 0.06));
-            } else if (now - lastVoiceAtRef.current > 550) {
+              noiseFloor = Math.max(1.2, Math.min(5.0, noiseFloor * 0.94 + rms * 0.06));
+            } else if (now - lastVoiceAtRef.current > 50000) {
+              // Wait at least 50 seconds of silence before AURA starts thinking & speaking
               finishSegment();
             }
           }
