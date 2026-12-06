@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { getRealtimeHttpBase } from '../utils/realtimeConfig';
 
 /**
  * useExecution hook for AURA Coding Platform
@@ -22,7 +23,7 @@ export function useExecution() {
     setExecutionError(null);
 
     try {
-      const res = await fetch('/api/run', {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/run`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -81,7 +82,7 @@ export function useExecution() {
       if (options.token) {
         headers.Authorization = `Bearer ${options.token}`;
       }
-      const res = await fetch('/api/submit', {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/submit`, {
         method: 'POST',
         headers,
         body: JSON.stringify({

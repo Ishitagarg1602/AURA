@@ -1,9 +1,8 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
+import { getRealtimeHttpBase } from '../utils/realtimeConfig';
 
-const SOCKET_SERVER_URL = typeof window !== 'undefined'
-  ? window.location.origin
-  : 'http://localhost:5000';
+const SOCKET_SERVER_URL = getRealtimeHttpBase();
 
 /**
  * Custom React Hook for managing Real-Time Socket.io connections & events

@@ -6,6 +6,7 @@
 
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
+import { getRealtimeWsBase } from '../../utils/realtimeConfig';
 
 export class YjsCollabProvider {
   /**
@@ -110,10 +111,14 @@ export class YjsCollabProvider {
     // Build WebSocket URL
     let wsUrl = this.serverUrl;
     if (!wsUrl.startsWith('ws://') && !wsUrl.startsWith('wss://')) {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsBase = getRealtimeWsBase();
       const isViteDev = window.location.port === '5173';
-      const host = isViteDev ? `${window.location.hostname}:5000` : window.location.host;
-      wsUrl = `${protocol}//${host}${wsUrl.startsWith('/') ? '' : '/'}${wsUrl}`;
+      if (isViteDev) {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl = `${protocol}//${window.location.hostname}:5000${wsUrl.startsWith('/') ? '' : '/'}${wsUrl}`;
+      } else {
+        wsUrl = `${wsBase}${wsUrl.startsWith('/') ? '' : '/'}${wsUrl}`;
+      }
     }
 
     const delim = wsUrl.includes('?') ? '&' : '?';

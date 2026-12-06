@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import AuraBlueCloudOrb, { VoiceWaveButton } from './AuraBlueCloudOrb';
 import { useAuth, getUserFirstName } from '../../hooks/useAuth';
+import { getRealtimeWsBase } from '../../utils/realtimeConfig';
 
 // Strict module-level singleton audio player so two voices can NEVER overlap across turns or renders
 let globalActiveAudio = null;
@@ -283,8 +284,7 @@ export default function AiVoicePane({
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         return resolve(wsRef.current);
       }
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/aura-live`);
+      const ws = new WebSocket(`${getRealtimeWsBase()}/aura-live`);
       wsRef.current = ws;
 
       ws.onopen = () => resolve(ws);
