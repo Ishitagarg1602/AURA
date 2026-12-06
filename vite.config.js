@@ -1,14 +1,31 @@
-import { defineConfig } from 'vite';
+import { defineConfig, createLogger } from 'vite';
 import react from '@vitejs/plugin-react';
+
+const logger = createLogger();
+const origError = logger.error.bind(logger);
+logger.error = (msg, options) => {
+  if (
+    typeof msg === 'string' &&
+    msg.includes('ws proxy socket error') &&
+    (!options?.error || ['ECONNABORTED', 'ECONNRESET', 'EPIPE'].includes(options.error.code))
+  ) {
+    return;
+  }
+  origError(msg, options);
+};
 
 const suppressProxyErrors = (proxy) => {
   proxy.on('error', () => {});
+  proxy.on('open', (proxySocket) => {
+    proxySocket.on('error', () => {});
+  });
   proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
     socket.on('error', () => {});
   });
 };
 
 export default defineConfig({
+  customLogger: logger,
   plugins: [react()],
   server: {
     host: true,
