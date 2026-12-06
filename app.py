@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import tarfile
+import threading
 import time
 import urllib.request
 
@@ -69,14 +70,25 @@ def start_aura_node_backend():
 
     print(f"Starting AURA Node.js Backend on internal port {BACKEND_PORT}...")
     node_exe = shutil.which("node") or os.path.join(NODE_DIR, "bin", "node")
-    subprocess.Popen(
-        [node_exe, os.path.join(ROOT_DIR, "backend", "server.js")],
-        cwd=ROOT_DIR,
-        env=node_env,
-    )
+    server_script = os.path.join(ROOT_DIR, "backend", "server.js")
 
-    # Wait briefly for Express to bind port 5000
-    for _ in range(30):
+    def spawn_node():
+        return subprocess.Popen([node_exe, server_script], cwd=ROOT_DIR, env=node_env)
+
+    node_proc = spawn_node()
+
+    def supervise_node():
+        nonlocal node_proc
+        while True:
+            time.sleep(2)
+            if node_proc.poll() is not None:
+                print(f"[Supervisor] Node backend exited with code {node_proc.returncode}; restarting...")
+                node_proc = spawn_node()
+
+    threading.Thread(target=supervise_node, daemon=True).start()
+
+    # Wait for Express to bind port 5000
+    for _ in range(90):
         try:
             with urllib.request.urlopen(f"{BACKEND_HTTP}/api/health", timeout=1) as r:
                 if r.status == 200:
@@ -121,12 +133,24 @@ def attach_proxy_routes(fastapi_app):
             headers["x-forwarded-proto"] = request.url.scheme or "https"
 
         body = await request.body()
-        upstream = await http_client.request(
-            method=request.method,
-            url=url,
-            headers=headers,
-            content=body,
-        )
+        upstream = None
+        for attempt in range(3):
+            try:
+                upstream = await http_client.request(
+                    method=request.method,
+                    url=url,
+                    headers=headers,
+                    content=body,
+                )
+                break
+            except httpx.ConnectError:
+                if attempt == 2:
+                    return Response(
+                        content='{"success":false,"error":"Backend warming up, please retry in 2s."}',
+                        status_code=503,
+                        media_type="application/json",
+                    )
+                await asyncio.sleep(0.5)
 
         resp_headers = {
             k: v
