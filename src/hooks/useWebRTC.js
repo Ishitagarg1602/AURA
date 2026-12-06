@@ -1,14 +1,15 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { soundEffects } from '../utils/soundEffects';
 
-// Reliable Public STUN configuration for WebRTC NAT traversal across LAN and WAN
-const RTC_CONFIG = {
+// Default Public STUN configuration; dynamically extended via /api/webrtc/config with TURN servers when configured
+const DEFAULT_RTC_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
-  ]
+  ],
+  iceCandidatePoolSize: 4
 };
 
 /**
@@ -42,6 +43,30 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   const candidateQueueRef = useRef([]);
   const localAudioStreamRef = useRef(null);
   const remoteAudioElemRef = useRef(null);
+  const rtcConfigRef = useRef(DEFAULT_RTC_CONFIG);
+  const remotePeerIdRef = useRef(null);
+  const p2pAudioConnectedRef = useRef(false);
+  const isMutedRef = useRef(false);
+  const relayCaptureCtxRef = useRef(null);
+  const relayPlayCtxRef = useRef(null);
+  const relayNextTimeRef = useRef(0);
+  const relayFallbackTimerRef = useRef(null);
+  const relayActiveRef = useRef(false);
+
+  // Fetch STUN/TURN ICE configuration from backend
+  useEffect(() => {
+    fetch('/api/webrtc/config')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+          rtcConfigRef.current = {
+            iceServers: data.iceServers,
+            iceCandidatePoolSize: 4
+          };
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // High-Speed Fail-Safe Socket Canvas Frame Broadcast (Engine 2 for Tunnel Stability)
   useEffect(() => {
@@ -104,10 +129,30 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   // Attach remote audio stream to audio element
   useEffect(() => {
     if (remoteAudioElemRef.current && remoteAudioStream) {
+      remoteAudioElemRef.current.muted = false;
+      remoteAudioElemRef.current.volume = 1.0;
       remoteAudioElemRef.current.srcObject = remoteAudioStream;
       remoteAudioElemRef.current.play().catch((e) => console.warn('[WebRTC Audio] AutoPlay prevented:', e));
     }
   }, [remoteAudioStream]);
+
+  // Helper to unlock audio playback & Web Audio inside direct user click gestures
+  const unlockAudioInGesture = useCallback(() => {
+    if (remoteAudioElemRef.current) {
+      remoteAudioElemRef.current.muted = false;
+      remoteAudioElemRef.current.volume = 1.0;
+      remoteAudioElemRef.current.play().catch(() => {});
+    }
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass && (!relayPlayCtxRef.current || relayPlayCtxRef.current.state === 'closed')) {
+        relayPlayCtxRef.current = new AudioContextClass();
+      }
+      if (relayPlayCtxRef.current && relayPlayCtxRef.current.state === 'suspended') {
+        relayPlayCtxRef.current.resume().catch(() => {});
+      }
+    } catch {}
+  }, []);
 
   // Real-time Audio Amplitude Analyser for ChatGPT Voice Orb Visualizer
   useEffect(() => {
@@ -169,15 +214,71 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     }
   }, []);
 
+  const stopSocketAudioRelay = useCallback(() => {
+    relayActiveRef.current = false;
+    if (relayFallbackTimerRef.current) {
+      clearTimeout(relayFallbackTimerRef.current);
+      relayFallbackTimerRef.current = null;
+    }
+    if (relayCaptureCtxRef.current) {
+      try { relayCaptureCtxRef.current.close(); } catch {}
+      relayCaptureCtxRef.current = null;
+    }
+  }, []);
+
+  const startSocketAudioRelay = useCallback(() => {
+    if (relayActiveRef.current || !localAudioStreamRef.current || !socket || !sessionId) return;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    try {
+      relayActiveRef.current = true;
+      const ctx = new AudioContextClass({ sampleRate: 16000 });
+      relayCaptureCtxRef.current = ctx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+
+      const source = ctx.createMediaStreamSource(localAudioStreamRef.current);
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
+      processor.onaudioprocess = (ev) => {
+        if (!relayActiveRef.current || p2pAudioConnectedRef.current || isMutedRef.current) return;
+        const input = ev.inputBuffer.getChannelData(0);
+        const pcm16 = new Int16Array(input.length);
+        for (let i = 0; i < input.length; i++) {
+          const s = Math.max(-1, Math.min(1, input[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        socket.emit('webrtc:audio_pcm', {
+          sessionId,
+          targetUserId: remotePeerIdRef.current || undefined,
+          senderId: userId,
+          sampleRate: ctx.sampleRate || 16000,
+          pcm16: pcm16.buffer
+        });
+      };
+
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+      console.log('[WebRTC] Socket.IO cross-network audio relay fallback active');
+    } catch (err) {
+      console.warn('[WebRTC] Could not start Socket audio relay:', err);
+      relayActiveRef.current = false;
+    }
+  }, [socket, sessionId, userId]);
+
   /**
    * Helper to initialize or retrieve RTCPeerConnection
    */
   const getOrCreatePeerConnection = useCallback((targetUserId) => {
+    if (targetUserId) remotePeerIdRef.current = targetUserId;
     if (peerConnectionRef.current && peerConnectionRef.current.signalingState !== 'closed') {
       return peerConnectionRef.current;
     }
 
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection(rtcConfigRef.current || DEFAULT_RTC_CONFIG);
     peerConnectionRef.current = pc;
 
     // Handle ICE Candidates generated locally -> send over socket to remote peer
@@ -185,7 +286,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       if (event.candidate && socket && sessionId) {
         socket.emit('webrtc:ice_candidate', {
           sessionId,
-          targetUserId,
+          targetUserId: targetUserId || remotePeerIdRef.current,
           senderId: userId,
           candidate: event.candidate
         });
@@ -211,15 +312,45 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     };
 
     pc.oniceconnectionstatechange = () => {
-      console.log('[WebRTC] ICE Connection State:', pc.iceConnectionState);
-      if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+      const state = pc.iceConnectionState;
+      console.log('[WebRTC] ICE Connection State:', state);
+      if (state === 'connected' || state === 'completed') {
+        p2pAudioConnectedRef.current = true;
+      } else if (state === 'disconnected' || state === 'failed') {
+        p2pAudioConnectedRef.current = false;
         setIsReceiving(false);
         setRemoteStream(null);
+        if (state === 'failed' && typeof pc.restartIce === 'function') {
+          try { pc.restartIce(); } catch {}
+        }
+        if (localAudioStreamRef.current) {
+          startSocketAudioRelay();
+        }
       }
     };
 
     return pc;
-  }, [socket, sessionId, userId]);
+  }, [socket, sessionId, userId, startSocketAudioRelay]);
+
+  // If P2P audio does not connect across strict NAT within 4s of call activation, activate Socket relay fallback automatically
+  useEffect(() => {
+    if (!isCallActive) {
+      stopSocketAudioRelay();
+      return;
+    }
+    if (relayFallbackTimerRef.current) clearTimeout(relayFallbackTimerRef.current);
+    relayFallbackTimerRef.current = setTimeout(() => {
+      if (!p2pAudioConnectedRef.current && localAudioStreamRef.current) {
+        startSocketAudioRelay();
+      }
+    }, 4000);
+    return () => {
+      if (relayFallbackTimerRef.current) {
+        clearTimeout(relayFallbackTimerRef.current);
+        relayFallbackTimerRef.current = null;
+      }
+    };
+  }, [isCallActive, startSocketAudioRelay, stopSocketAudioRelay]);
 
   /**
    * =========================================================================
@@ -230,14 +361,17 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   // Initiates outgoing live voice call to friend
   const startLiveCall = useCallback(async (targetUserId) => {
     try {
+      unlockAudioInGesture();
+      remotePeerIdRef.current = targetUserId;
       setError(null);
       setIsCalling(true);
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Microphone access is not supported in this browser.');
+        throw new Error('Microphone access requires HTTPS or localhost.');
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       localAudioStreamRef.current = stream;
+      isMutedRef.current = false;
       setIsMuted(false);
 
       if (socket && sessionId) {
@@ -256,7 +390,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       setError(err.message || 'Failed to start live voice call.');
       setIsCalling(false);
     }
-  }, [socket, sessionId, userId, userName, userAvatar]);
+  }, [socket, sessionId, userId, userName, userAvatar, unlockAudioInGesture]);
 
   // Accepts an incoming live voice call
   const acceptLiveCall = useCallback(async () => {
@@ -264,13 +398,13 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     if (!incomingCall) return;
 
     try {
-      if (remoteAudioElemRef.current) {
-        remoteAudioElemRef.current.play().catch((e) => console.warn('[WebRTC Audio] Initial play unlock:', e));
-      }
+      unlockAudioInGesture();
       setError(null);
       const targetUserId = incomingCall.callerId;
+      remotePeerIdRef.current = targetUserId;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       localAudioStreamRef.current = stream;
+      isMutedRef.current = false;
       setIsCallActive(true);
       setIsMuted(false);
 
@@ -296,7 +430,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       setError(err.message || 'Could not access microphone.');
       setIncomingCall(null);
     }
-  }, [incomingCall, getOrCreatePeerConnection, socket, sessionId, userId, userName]);
+  }, [incomingCall, getOrCreatePeerConnection, socket, sessionId, userId, userName, unlockAudioInGesture]);
 
   // Declines an incoming live call
   const declineLiveCall = useCallback(() => {
@@ -320,12 +454,19 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       audioTracks.forEach((track) => {
         track.enabled = !nextMuted;
       });
+      isMutedRef.current = nextMuted;
       setIsMuted(nextMuted);
     }
   }, [isMuted]);
 
   const cleanupCallMedia = useCallback(() => {
     soundEffects.stopRingtone();
+    stopSocketAudioRelay();
+    p2pAudioConnectedRef.current = false;
+    remotePeerIdRef.current = null;
+    isMutedRef.current = false;
+    relayNextTimeRef.current = 0;
+
     if (localAudioStreamRef.current) {
       localAudioStreamRef.current.getTracks().forEach((t) => t.stop());
       localAudioStreamRef.current = null;
@@ -344,7 +485,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       peerConnectionRef.current = null;
     }
     candidateQueueRef.current = [];
-  }, []);
+  }, [stopSocketAudioRelay]);
 
   const endLiveCall = useCallback((targetUserId) => {
     cleanupCallMedia();
@@ -614,6 +755,45 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       }
     };
 
+    // Handle Socket.IO PCM Audio Relay Fallback from Remote Peer (when cross-network NAT blocks P2P UDP)
+    const handleAudioPcmReceived = (data) => {
+      if (!data || data.senderId === userId || !data.pcm16 || p2pAudioConnectedRef.current) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!relayPlayCtxRef.current || relayPlayCtxRef.current.state === 'closed') {
+          relayPlayCtxRef.current = new AudioContextClass();
+        }
+        const ctx = relayPlayCtxRef.current;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+
+        const rawBuf = data.pcm16 instanceof ArrayBuffer
+          ? data.pcm16
+          : ArrayBuffer.isView(data.pcm16)
+            ? data.pcm16.buffer.slice(data.pcm16.byteOffset, data.pcm16.byteOffset + data.pcm16.byteLength)
+            : new Uint8Array(data.pcm16).buffer;
+        const int16 = new Int16Array(rawBuf);
+        const float32 = new Float32Array(int16.length);
+        for (let i = 0; i < int16.length; i++) {
+          float32[i] = int16[i] / 0x8000;
+        }
+        const sampleRate = data.sampleRate || 16000;
+        const audioBuffer = ctx.createBuffer(1, float32.length, sampleRate);
+        audioBuffer.copyToChannel(float32, 0);
+
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.connect(ctx.destination);
+
+        const now = ctx.currentTime;
+        if (relayNextTimeRef.current < now || relayNextTimeRef.current > now + 0.5) {
+          relayNextTimeRef.current = now + 0.02;
+        }
+        src.start(relayNextTimeRef.current);
+        relayNextTimeRef.current += audioBuffer.duration;
+      } catch {}
+    };
+
     socket.on('webrtc:call_incoming', handleCallIncoming);
     socket.on('webrtc:call_response_received', handleCallResponseReceived);
     socket.on('webrtc:screenshare_started_received', handleScreenShareStarted);
@@ -623,6 +803,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
     socket.on('webrtc:screen_share_stopped', handleScreenShareStopped);
     socket.on('webrtc:call_ended', handleCallEnded);
     socket.on('screenshare:frame_received', handleScreenFrameReceived);
+    socket.on('webrtc:audio_pcm_received', handleAudioPcmReceived);
 
     return () => {
       socket.off('webrtc:call_incoming', handleCallIncoming);
@@ -634,6 +815,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       socket.off('webrtc:screen_share_stopped', handleScreenShareStopped);
       socket.off('webrtc:call_ended', handleCallEnded);
       socket.off('screenshare:frame_received', handleScreenFrameReceived);
+      socket.off('webrtc:audio_pcm_received', handleAudioPcmReceived);
     };
   }, [socket, sessionId, userId, getOrCreatePeerConnection, drainCandidateQueue, cleanupCallMedia]);
 

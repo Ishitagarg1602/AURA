@@ -93,6 +93,47 @@ if (fs.existsSync(distPath)) {
   });
 }
 
+app.get('/api/webrtc/config', async (req, res) => {
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+
+  const meteredDomain = (process.env.METERED_DOMAIN || '').trim();
+  const meteredApiKey = (process.env.METERED_API_KEY || '').trim();
+  if (meteredDomain && meteredApiKey) {
+    try {
+      const resp = await fetch(`https://${meteredDomain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredApiKey)}`);
+      if (resp.ok) {
+        const dynamicServers = await resp.json();
+        if (Array.isArray(dynamicServers) && dynamicServers.length > 0) {
+          return res.json({ success: true, iceServers: [...iceServers, ...dynamicServers], hasTurn: true });
+        }
+      }
+    } catch {}
+  }
+
+  const rawTurnUrls = (process.env.TURN_URLS || process.env.TURN_URL || '').trim();
+  const turnUser = (process.env.TURN_USERNAME || '').trim();
+  const turnCred = (process.env.TURN_CREDENTIAL || '').trim();
+  let hasTurn = false;
+  if (rawTurnUrls) {
+    const urls = rawTurnUrls.split(',').map(u => u.trim()).filter(Boolean);
+    if (urls.length > 0) {
+      iceServers.push({
+        urls: urls.length === 1 ? urls[0] : urls,
+        ...(turnUser ? { username: turnUser } : {}),
+        ...(turnCred ? { credential: turnCred } : {})
+      });
+      hasTurn = true;
+    }
+  }
+
+  return res.json({ success: true, iceServers, hasTurn });
+});
+
 app.get('/api/health', async (req, res) => {
   const pgOk = await dbPool.checkConnection();
   const redisOk = redisClient.isRedisConnected();

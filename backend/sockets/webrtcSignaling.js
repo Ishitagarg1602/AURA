@@ -326,6 +326,25 @@ function registerWebRTCSignaling(io, socket) {
   });
 
   /**
+   * 9b. Live Voice Audio Relay Fallback (Cross-Network NAT Traversal Fail-Safe)
+   */
+  socket.on('webrtc:audio_pcm', (data = {}) => {
+    const { sessionId, targetUserId, pcm16, sampleRate = 16000 } = data;
+    if (!sessionId || !pcm16) return;
+    const payload = {
+      sessionId,
+      senderId: socket.userId || data.senderId || socket.id,
+      sampleRate,
+      pcm16
+    };
+    if (targetUserId) {
+      io.to(`user:${targetUserId}`).emit('webrtc:audio_pcm_received', payload);
+    } else {
+      socket.to(`session:${sessionId}`).emit('webrtc:audio_pcm_received', payload);
+    }
+  });
+
+  /**
    * 10. Query Active Media Session Status (Screen Share / Call)
    */
   socket.on('webrtc:get_media_status', (data = {}, callback) => {
