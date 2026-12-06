@@ -1,27 +1,25 @@
+import asyncio
 import os
 import shutil
 import subprocess
-import sys
 import tarfile
+import time
 import urllib.request
 
-try:
-    import spaces
-
-    @spaces.GPU
-    def gpu_warmup():
-        return "ready"
-    print("ZeroGPU @spaces.GPU hook registered.")
-except Exception as e:
-    print(f"Note: spaces.GPU hook not active ({e})")
-    def gpu_warmup():
-        return "ready"
-
+import gradio as gr
+import httpx
+import spaces
+import websockets
+from starlette.responses import Response
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 NODE_DIR = "/tmp/node-v20.19.0-linux-x64"
 NODE_TAR = "/tmp/node20.tar.xz"
 NODE_URL = "https://nodejs.org/dist/v20.19.0/node-v20.19.0-linux-x64.tar.xz"
+BACKEND_PORT = 5000
+BACKEND_HTTP = f"http://127.0.0.1:{BACKEND_PORT}"
+BACKEND_WS = f"ws://127.0.0.1:{BACKEND_PORT}"
 
 
 def ensure_node20():
@@ -47,7 +45,7 @@ def ensure_node20():
     os.environ["PATH"] = f"{bin_dir}:{os.environ.get('PATH', '')}"
 
 
-def main():
+def start_aura_node_backend():
     os.chdir(ROOT_DIR)
     ensure_node20()
 
@@ -64,18 +62,128 @@ def main():
         build_env["NODE_ENV"] = "development"
         subprocess.check_call(["npm", "run", "build"], cwd=ROOT_DIR, env=build_env)
 
-    os.environ.setdefault("PORT", "7860")
-    os.environ["NODE_ENV"] = "production"
+    node_env = os.environ.copy()
+    node_env["PORT"] = str(BACKEND_PORT)
+    node_env["NODE_ENV"] = "production"
 
-    print(f"Starting AURA Full-Stack Server on port {os.environ['PORT']}...")
+    print(f"Starting AURA Node.js Backend on internal port {BACKEND_PORT}...")
     node_exe = shutil.which("node") or os.path.join(NODE_DIR, "bin", "node")
-    proc = subprocess.Popen(
+    subprocess.Popen(
         [node_exe, os.path.join(ROOT_DIR, "backend", "server.js")],
         cwd=ROOT_DIR,
-        env=os.environ,
+        env=node_env,
     )
-    sys.exit(proc.wait())
+
+    # Wait briefly for Express to bind port 5000
+    for _ in range(30):
+        try:
+            with urllib.request.urlopen(f"{BACKEND_HTTP}/api/health", timeout=1) as r:
+                if r.status == 200:
+                    print("AURA Node.js Backend is ready!")
+                    break
+        except Exception:
+            time.sleep(0.5)
+
+
+@spaces.GPU
+def aura_gpu_hook(prompt: str = ""):
+    return f"AURA active: {prompt}"
+
+
+with gr.Blocks(title="AURA Coding Platform") as demo:
+    gr.Markdown("# AURA Coding Platform")
+    gr.Button("Status").click(fn=aura_gpu_hook, outputs=gr.Textbox())
+
+
+def attach_proxy_routes(fastapi_app):
+    """Forward all HTTP and WebSocket traffic on port 7860 to AURA Node.js on port 5000."""
+    http_client = httpx.AsyncClient(base_url=BACKEND_HTTP, timeout=120.0, follow_redirects=False)
+
+    @fastapi_app.middleware("http")
+    async def proxy_to_aura(request, call_next):
+        if request.url.path.startswith("/__gradio_health__"):
+            return await call_next(request)
+
+        url = request.url.path
+        if request.url.query:
+            url = f"{url}?{request.url.query}"
+
+        headers = {
+            k: v
+            for k, v in request.headers.items()
+            if k.lower() not in {"host", "content-length", "connection"}
+        }
+        # Preserve original external host/proto so Google OAuth callback URL matches *.hf.space
+        if "x-forwarded-host" not in headers and request.headers.get("host"):
+            headers["x-forwarded-host"] = request.headers["host"]
+        if "x-forwarded-proto" not in headers:
+            headers["x-forwarded-proto"] = request.url.scheme or "https"
+
+        body = await request.body()
+        upstream = await http_client.request(
+            method=request.method,
+            url=url,
+            headers=headers,
+            content=body,
+        )
+
+        resp_headers = {
+            k: v
+            for k, v in upstream.headers.items()
+            if k.lower() not in {"content-encoding", "transfer-encoding", "connection", "content-length"}
+        }
+        return Response(
+            content=upstream.content,
+            status_code=upstream.status_code,
+            headers=resp_headers,
+        )
+
+    async def proxy_ws(websocket: WebSocket):
+        await websocket.accept()
+        qs = f"?{websocket.url.query}" if websocket.url.query else ""
+        target = f"{BACKEND_WS}{websocket.url.path}{qs}"
+        try:
+            async with websockets.connect(target, max_size=None) as upstream_ws:
+                async def client_to_upstream():
+                    try:
+                        while True:
+                            msg = await websocket.receive()
+                            if msg.get("text") is not None:
+                                await upstream_ws.send(msg["text"])
+                            elif msg.get("bytes") is not None:
+                                await upstream_ws.send(msg["bytes"])
+                    except WebSocketDisconnect:
+                        pass
+
+                async def upstream_to_client():
+                    try:
+                        async for data in upstream_ws:
+                            if isinstance(data, bytes):
+                                await websocket.send_bytes(data)
+                            else:
+                                await websocket.send_text(data)
+                    except Exception:
+                        pass
+
+                await asyncio.gather(client_to_upstream(), upstream_to_client())
+        except Exception:
+            try:
+                await websocket.close()
+            except Exception:
+                pass
+
+    for ws_path in ["/socket.io/{rest:path}", "/yjs/{rest:path}", "/yjs", "/aura-live/{rest:path}", "/aura-live"]:
+        fastapi_app.add_api_websocket_route(ws_path, proxy_ws)
 
 
 if __name__ == "__main__":
-    main()
+    start_aura_node_backend()
+    _, local_url, _ = demo.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        prevent_thread_lock=True,
+    )
+    attach_proxy_routes(demo.app)
+    print(f"AURA Gradio+ZeroGPU Proxy active on port 7860 -> {BACKEND_HTTP}")
+    while True:
+        time.sleep(60)
