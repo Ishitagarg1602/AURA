@@ -1,8 +1,20 @@
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
+
+try:
+    import spaces
+
+    @spaces.GPU
+    def gpu_warmup():
+        return "ready"
+except Exception:
+    def gpu_warmup():
+        return "ready"
+
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 NODE_DIR = "/tmp/node-v20.19.0-linux-x64"
@@ -55,7 +67,12 @@ def main():
 
     print(f"Starting AURA Full-Stack Server on port {os.environ['PORT']}...")
     node_exe = shutil.which("node") or os.path.join(NODE_DIR, "bin", "node")
-    os.execvpe(node_exe, [node_exe, os.path.join(ROOT_DIR, "backend", "server.js")], os.environ)
+    proc = subprocess.Popen(
+        [node_exe, os.path.join(ROOT_DIR, "backend", "server.js")],
+        cwd=ROOT_DIR,
+        env=os.environ,
+    )
+    sys.exit(proc.wait())
 
 
 if __name__ == "__main__":
