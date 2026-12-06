@@ -9,7 +9,9 @@ import urllib.request
 import gradio as gr
 import httpx
 import spaces
+import uvicorn
 import websockets
+from fastapi import FastAPI
 from starlette.responses import Response
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -101,7 +103,7 @@ def attach_proxy_routes(fastapi_app):
 
     @fastapi_app.middleware("http")
     async def proxy_to_aura(request, call_next):
-        if request.url.path.startswith("/__gradio_health__"):
+        if request.url.path.startswith("/hf-gradio"):
             return await call_next(request)
 
         url = request.url.path
@@ -178,12 +180,8 @@ def attach_proxy_routes(fastapi_app):
 
 if __name__ == "__main__":
     start_aura_node_backend()
-    _, local_url, _ = demo.launch(
-        server_name="0.0.0.0",
-        server_port=7860,
-        prevent_thread_lock=True,
-    )
-    attach_proxy_routes(demo.app)
-    print(f"AURA Gradio+ZeroGPU Proxy active on port 7860 -> {BACKEND_HTTP}")
-    while True:
-        time.sleep(60)
+    fastapi_app = FastAPI()
+    attach_proxy_routes(fastapi_app)
+    app = gr.mount_gradio_app(fastapi_app, demo, path="/hf-gradio")
+    print(f"AURA FastAPI+Gradio Proxy starting on port 7860 -> {BACKEND_HTTP}")
+    uvicorn.run(app, host="0.0.0.0", port=7860)
