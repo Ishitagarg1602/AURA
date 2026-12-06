@@ -8,7 +8,8 @@ const graphicalEngine = require('../services/graphicalEngine');
 const independenceScoreService = require('../services/independenceScoreService');
 const auraCognitiveEngine = require('../services/auraCognitiveEngine');
 const userStore = require('../models/UserStore');
-const { extractFirstName } = require('../services/socraticGuardrails');
+const submissionStore = require('../models/SubmissionStore');
+const { extractFirstName, isHintSeekingQuery } = require('../services/socraticGuardrails');
 const { optionalAuthenticateToken } = require('../middleware/authMiddleware');
 
 function resolveUserId(req) {
@@ -36,7 +37,21 @@ function resolveUserName(req) {
 // POST /api/aura/talk-ai
 router.post('/talk-ai', optionalAuthenticateToken, async (req, res) => {
   try {
+    const userId = resolveUserId(req);
     const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, screenImageBase64 } = req.body;
+
+    const targetSlug = problemSlug || 'general';
+    const alreadySolved = submissionStore.getSubmissionsByProblem(targetSlug, userId).some(s => s.verdict === 'ACCEPTED');
+
+    let aiHintPenalty = null;
+    if (!alreadySolved && isHintSeekingQuery(userQuery)) {
+      aiHintPenalty = await hintLadderService.recordAiHintPenalty({
+        userId,
+        problemSlug: targetSlug,
+        source: 'chat',
+        userQuery
+      });
+    }
 
     const response = await aiService.generateSocraticResponse({
       problemSlug,
@@ -51,7 +66,7 @@ router.post('/talk-ai', optionalAuthenticateToken, async (req, res) => {
       screenImageBase64: screenImageBase64 || null
     });
 
-    return res.json(response);
+    return res.json({ ...response, aiHintPenalty });
   } catch (err) {
     console.error('[AI Route Error]', err);
     return res.status(500).json({ success: false, error: err.message || 'Failed to process AI query.' });
@@ -70,7 +85,22 @@ router.post('/talk-ai/stream', optionalAuthenticateToken, async (req, res) => {
   };
 
   try {
-    const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, screenImageBase64 } = req.body || {};
+    const userId = resolveUserId(req);
+    const { problemSlug, language, code, errorMessage, userQuery, history, apiKey, mode, screenImageBase64, preferredLanguage } = req.body || {};
+
+    const targetSlug = problemSlug || 'general';
+    const alreadySolved = submissionStore.getSubmissionsByProblem(targetSlug, userId).some(s => s.verdict === 'ACCEPTED');
+
+    let aiHintPenalty = null;
+    if (!alreadySolved && isHintSeekingQuery(userQuery)) {
+      aiHintPenalty = await hintLadderService.recordAiHintPenalty({
+        userId,
+        problemSlug: targetSlug,
+        source: 'chat',
+        userQuery
+      });
+      sendEvent('penalty', aiHintPenalty);
+    }
 
     await aiService.streamSocraticResponse({
       problemSlug,
@@ -83,10 +113,11 @@ router.post('/talk-ai/stream', optionalAuthenticateToken, async (req, res) => {
       mode: mode || 'partner',
       userName: resolveUserName(req),
       screenImageBase64: screenImageBase64 || null,
-      onMeta: (meta) => sendEvent('meta', meta),
+      preferredLanguage: preferredLanguage || 'auto',
+      onMeta: (meta) => sendEvent('meta', { ...meta, aiHintPenalty }),
       onToken: (text) => sendEvent('token', { text }),
       onDone: (finalPayload) => {
-        sendEvent('done', finalPayload);
+        sendEvent('done', { ...finalPayload, aiHintPenalty });
         res.end();
       }
     });
@@ -150,17 +181,40 @@ router.get('/hints/:problemSlug', optionalAuthenticateToken, async (req, res) =>
   }
 });
 
+// POST /api/aura/hints/adaptive-state (Live AST code-stage diagnosis & unlocked state)
+router.post('/hints/adaptive-state', optionalAuthenticateToken, async (req, res) => {
+  try {
+    const userId = resolveUserId(req);
+    const { problemSlug, code = '', language = 'JAVA', statedPlan = '', errorMessage = '' } = req.body || {};
+    if (!problemSlug) {
+      return res.status(400).json({ success: false, error: 'problemSlug is required.' });
+    }
+    const state = await hintLadderService.getState(userId, problemSlug, {
+      code,
+      language,
+      statedPlan,
+      errorMessage
+    });
+    return res.json({ success: true, ...state });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // POST /api/aura/hints/unlock
 router.post('/hints/unlock', optionalAuthenticateToken, async (req, res) => {
   try {
     const userId = resolveUserId(req);
-    const { problemSlug, requestedTier, language, code } = req.body;
+    const { problemSlug, requestedTier, language, code, errorMessage, adaptive, refresh } = req.body;
     const result = await hintLadderService.unlockNextHint({
       userId,
       problemSlug,
       requestedTier,
       language,
-      code
+      code,
+      errorMessage,
+      adaptive: Boolean(adaptive),
+      refresh: Boolean(refresh)
     });
     if (result.sequentialViolation) {
       return res.status(409).json(result);

@@ -6,7 +6,7 @@ const { optionalAuthenticateToken } = require('../middleware/authMiddleware');
 // GET /api/friends
 router.get('/', optionalAuthenticateToken, (req, res) => {
   try {
-    const userId = (req.user && req.user.userId) || req.query.userId || 'usr_saanvi';
+    const userId = (req.user && req.user.userId) || req.query.userId || 'guest_user';
     const friends = friendStore.getFriends(userId);
     return res.json({
       success: true,
@@ -21,7 +21,7 @@ router.get('/', optionalAuthenticateToken, (req, res) => {
 // POST /api/friends/request
 router.post('/request', optionalAuthenticateToken, (req, res) => {
   try {
-    const requesterId = (req.user && req.user.userId) || req.body.requesterId || 'usr_saanvi';
+    const requesterId = (req.user && req.user.userId) || req.body.requesterId || 'guest_user';
     const { targetEmailOrId } = req.body;
 
     if (!targetEmailOrId) {
@@ -42,7 +42,7 @@ router.post('/request', optionalAuthenticateToken, (req, res) => {
 // POST /api/friends/accept
 router.post('/accept', optionalAuthenticateToken, (req, res) => {
   try {
-    const userId = (req.user && req.user.userId) || req.body.userId || 'usr_saanvi';
+    const userId = (req.user && req.user.userId) || req.body.userId || 'guest_user';
     const { requesterId } = req.body;
 
     if (!requesterId) {

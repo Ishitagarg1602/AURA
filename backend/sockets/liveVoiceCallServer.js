@@ -4,6 +4,7 @@ const aiService = require('../services/aiService');
 const voiceDialogueService = require('../services/voiceDialogueService');
 const iiaAstEngine = require('../services/iiaAstEngine');
 const auraCognitiveEngine = require('../services/auraCognitiveEngine');
+const hintLadderService = require('../services/hintLadderService');
 const problemStore = require('../models/ProblemStore');
 const submissionStore = require('../models/SubmissionStore');
 const userStore = require('../models/UserStore');
@@ -13,7 +14,8 @@ const {
   buildSocraticSystemPrompt,
   enforceSocraticOutput,
   isSimpleGreeting,
-  isScreenOrCodeCheckRequest
+  isScreenOrCodeCheckRequest,
+  isHintSeekingQuery
 } = require('../services/socraticGuardrails');
 
 function buildProgressSummary(userId = 'guest_user') {
@@ -39,7 +41,7 @@ function buildProgressSummary(userId = 'guest_user') {
     recentSubmissionsCount: subs.length,
     masteryLine,
     weakTopicsLine,
-    suggestedProblemsLine: fallbackSuggested.map(p => `"${p.title}" (${p.difficulty}, slug: ${p.slug})`).join(' | ')
+    suggestedProblemsLine: fallbackSuggested.map(p => `Question ${p.questionNumber || '?'}: "${p.title}" (${p.difficulty}, slug: ${p.slug})`).join(' | ')
   };
 }
 
@@ -47,6 +49,7 @@ function initLiveVoiceServer(httpServer) {
   const wss = new WebSocket.Server({ noServer: true });
 
   httpServer.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => {});
     try {
       const parsedUrl = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
       if (parsedUrl.pathname.startsWith('/aura-live')) {
@@ -60,6 +63,7 @@ function initLiveVoiceServer(httpServer) {
   });
 
   wss.on('connection', (ws) => {
+    ws.on('error', () => {});
     ws.activeTurnId = 0;
     ws.callHistory = [];
     ws.lastUserId = null;
@@ -96,7 +100,6 @@ function initLiveVoiceServer(httpServer) {
       const isCancelled = () => ws.readyState !== WebSocket.OPEN || ws.activeTurnId !== turnId;
 
       try {
-        const geminiKey = aiService.getGeminiKey();
         const userId = msg.userId || 'guest_user';
         if (ws.lastUserId && ws.lastUserId !== userId) {
           ws.callHistory = [];
@@ -118,11 +121,12 @@ function initLiveVoiceServer(httpServer) {
           return;
         }
 
-        // If raw audio arrived without text, transcribe first with Gemini Audio (English/Hindi/Hinglish)
-        if (audioBuffer && audioBuffer.length > 0 && !userText && geminiKey) {
+        // Local Whisper AI STT -> Streaming Google Gemini -> Parallel Edge-TTS
+        if (audioBuffer && audioBuffer.length > 0 && !userText) {
           const stt = await voiceDialogueService.transcribeAudio({
             buffer: audioBuffer,
-            mimeType: msg.mimeType || 'audio/webm'
+            mimeType: msg.mimeType || 'audio/webm',
+            preferredLanguage: msg.preferredLanguage || 'auto'
           });
           if (isCancelled()) return;
           userText = (stt.transcript || '').trim();
@@ -169,31 +173,22 @@ function initLiveVoiceServer(httpServer) {
 
         ws.callHistory.push({ sender: 'user', text: userText });
 
-        let sentenceBuffer = '';
-        let seq = 0;
-        let ttsChain = Promise.resolve();
-
-        // Always use ONE unified bilingual voice (hi-IN-SwaraNeural) so AURA never switches voices!
-        const enqueueSentenceTts = (sentenceText) => {
-          const cleaned = sentenceText.trim();
-          if (!cleaned || isCancelled()) return;
-          const currentSeq = seq++;
-
-          ttsChain = ttsChain.then(async () => {
-            if (isCancelled()) return;
-            const tts = await voiceDialogueService.synthesizeSpeech({ text: cleaned });
-            if (isCancelled()) return;
-            send({
-              type: 'ai_sentence',
-              turnId,
-              seq: currentSeq,
-              text: cleaned,
-              mimeType: tts.mimeType,
-              audioBase64: tts.audioBuffer.toString('base64'),
-              ttsProvider: tts.provider
+        // Penalize Independence Score ONLY when user explicitly asks for a hint on an unsolved problem
+        const targetSlug = msg.problemSlug || 'two-sum';
+        const alreadySolved = submissionStore.getSubmissionsByProblem(targetSlug, userId).some(s => s.verdict === 'ACCEPTED');
+        if (!alreadySolved && isHintSeekingQuery(userText)) {
+          try {
+            const voicePenalty = await hintLadderService.recordAiHintPenalty({
+              userId,
+              problemSlug: targetSlug,
+              source: 'voice',
+              userQuery: userText
             });
-          }).catch(() => {});
-        };
+            if (!isCancelled()) {
+              send({ type: 'hint_penalty', turnId, ...voicePenalty });
+            }
+          } catch {}
+        }
 
         await aiService.streamSocraticResponse({
           problemSlug: msg.problemSlug || 'two-sum',
@@ -207,33 +202,37 @@ function initLiveVoiceServer(httpServer) {
           iiaSummary,
           progressSummary,
           isCheckingWork: checkingWork,
+          preferredLanguage: msg.preferredLanguage || 'auto',
           generationConfig: { maxOutputTokens: 220, temperature: 0.6, thinkingConfig: { thinkingBudget: 0 } },
           onMeta: (meta) => { if (!isCancelled()) send({ type: 'ai_meta', turnId, ...meta }); },
           onToken: (delta) => {
             if (isCancelled()) return;
             send({ type: 'ai_text_delta', turnId, delta });
-            sentenceBuffer += delta;
-            const match = sentenceBuffer.match(/^([\s\S]{18,}?[.!?](?:\s|$)|[\s\S]{25,}?\n)/);
-            if (match) {
-              const sentence = match[1];
-              sentenceBuffer = sentenceBuffer.slice(sentence.length);
-              enqueueSentenceTts(sentence);
-            }
           },
           onDone: async (finalPayload) => {
-            if (isCancelled()) return;
-            if (sentenceBuffer.trim()) {
-              enqueueSentenceTts(sentenceBuffer);
-              sentenceBuffer = '';
-            }
-            await ttsChain;
             if (isCancelled()) return;
             const fullText = (finalPayload && finalPayload.fullText) || '';
             if (fullText) {
               ws.callHistory.push({ sender: 'ai', text: fullText });
               ws.callHistory = ws.callHistory.slice(-16);
+
+              // Synthesize ONE single unified voice clip for the entire reply so voices never overlap
+              const tts = await voiceDialogueService.synthesizeSpeech({ text: fullText });
+              if (isCancelled()) return;
+              const hasRealAudio = tts && tts.provider !== 'Local-WAV-Fallback' && tts.audioBuffer && tts.audioBuffer.length > 200;
+              send({
+                type: 'ai_sentence',
+                turnId,
+                seq: 0,
+                text: fullText,
+                mimeType: hasRealAudio ? tts.mimeType : null,
+                audioBase64: hasRealAudio ? tts.audioBuffer.toString('base64') : null,
+                ttsProvider: tts?.provider || 'Browser-Fallback'
+              });
             }
-            send({ type: 'ai_turn_done', turnId, fullText });
+            if (!isCancelled()) {
+              send({ type: 'ai_turn_done', turnId, fullText });
+            }
           }
         });
       } catch (err) {

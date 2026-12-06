@@ -1,6 +1,57 @@
 const { spawn, execSync } = require('child_process');
+const fs = require('fs');
 const os = require('os');
+const path = require('path');
 const { RESOURCE_LIMITS, startTimer, getDurationMs, getMemoryUsedKb } = require('../utils/resourceLimits');
+
+/**
+ * Lists `<baseDir>/<matchingChild>/<subPath>` directories when `<baseDir>` exists.
+ * Used to locate WinGet package or JDK install folders regardless of version suffix.
+ */
+function findSubdirBins(baseDir, prefix, subPath) {
+  if (!baseDir || !fs.existsSync(baseDir)) return [];
+  try {
+    return fs.readdirSync(baseDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && (!prefix || entry.name.toLowerCase().startsWith(prefix.toLowerCase())))
+      .map((entry) => (subPath ? path.join(baseDir, entry.name, subPath) : path.join(baseDir, entry.name)));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Resolves a compiler/runtime executable path from env overrides, PATH, or candidate directories.
+ */
+function resolveBinaryCommand(defaultCmd, envKeys = [], fallbackDirs = []) {
+  for (const key of envKeys) {
+    if (process.env[key]) return process.env[key];
+  }
+
+  const exeName = os.platform() === 'win32' && !defaultCmd.endsWith('.exe')
+    ? `${defaultCmd}.exe`
+    : defaultCmd;
+
+  const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of [...pathDirs, ...fallbackDirs]) {
+    if (!dir) continue;
+    const candidate = path.join(dir, exeName);
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return defaultCmd;
+}
+
+/**
+ * Returns an env override with `binaryCmd`'s directory prepended to PATH so toolchains and runtime DLLs resolve.
+ */
+function buildPathEnvForBinary(binaryCmd) {
+  if (!binaryCmd || !path.isAbsolute(binaryCmd)) return undefined;
+  const binDir = path.dirname(binaryCmd);
+  const currentPath = process.env.PATH || '';
+  if (currentPath.split(path.delimiter).includes(binDir)) return undefined;
+  return { PATH: `${binDir}${path.delimiter}${currentPath}` };
+}
 
 /**
  * Safely kills a child process and all its spawned process tree.
@@ -147,5 +198,8 @@ function executeProcess(command, args = [], options = {}) {
 
 module.exports = {
   executeProcess,
-  killProcessTree
+  killProcessTree,
+  findSubdirBins,
+  resolveBinaryCommand,
+  buildPathEnvForBinary
 };

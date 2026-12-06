@@ -27,6 +27,7 @@ const redisClient = require('./cache/redisClient');
 const { runMigrations } = require('./db/migrate');
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const PORT = process.env.PORT || 5000;
 
@@ -58,14 +59,15 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/admin', adminRoutes);
 
-// Initialize Socket.io Real-Time Engine
-const io = initSocketServer(server);
-
-// Initialize Yjs Multi-Cursor CRDT WebSocket Engine
-const yjsWss = initYjsServer(server);
-
-// Initialize AURA Full-Duplex Live Voice Call WebSocket Engine
-const liveVoiceWss = initLiveVoiceServer(server);
+// Initialize Real-Time WebSocket Engines on stateful Node servers (skipped on Vercel serverless)
+let io = null;
+let yjsWss = null;
+let liveVoiceWss = null;
+if (!process.env.VERCEL) {
+  io = initSocketServer(server);
+  yjsWss = initYjsServer(server);
+  liveVoiceWss = initLiveVoiceServer(server);
+}
 
 // Serve compiled React production frontend build (dist folder) for seamless Localhost & Tunnel deployment
 const fs = require('fs');

@@ -1,5 +1,6 @@
 import React from 'react';
 import UserProfileMenu from '../auth/UserProfileMenu';
+import AuraLogo from './AuraLogo';
 
 export default function HeaderNavbar({
   isAuraOpen = true,
@@ -26,25 +27,7 @@ export default function HeaderNavbar({
     >
       {/* Brand Logo & Tag */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div
-          onClick={() => onChangeView('workspace')}
-          style={{
-            width: '28px',
-            height: '28px',
-            borderRadius: '8px',
-            background: 'var(--aura-gradient)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#fff',
-            fontWeight: 800,
-            fontSize: '0.9rem',
-            boxShadow: 'var(--aura-glow)',
-            cursor: 'pointer'
-          }}
-        >
-          A
-        </div>
+        <AuraLogo size={28} onClick={() => onChangeView('workspace')} />
         <div
           onClick={() => onChangeView('workspace')}
           style={{ display: 'flex', alignItems: 'baseline', gap: '8px', cursor: 'pointer' }}

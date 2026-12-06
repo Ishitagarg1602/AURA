@@ -31,6 +31,32 @@ function isScreenOrCodeCheckRequest(userQuery = '') {
   return /\b(screen|see my|look at|check my|is this right|am i doing|sahi hai|dekho|kya galti|mistake|bug|error|code)\b/i.test(userQuery || '');
 }
 
+const COMPLETION_OR_CASUAL_REGEX = /\b(i('?m| am)?\s*(done|finished|completed)|solved\s*(it|this|the\s*question)|all\s*(tests?\s*)?passed|already\s*(solved|submitted|done)|just\s*submitted|thank\s*you|thanks)\b/i;
+
+const EXPLICIT_HINT_REGEX = /\b((give|need|want|show|tell|share)\s+(me\s+)?(a\s+|an\s+|one\s+|another\s+|some\s+|the\s+)?(hint|clue|approach|strategy|algorithm|solution|code|answer)|(hint|clue)\s*(please|pls|de\s*do|dedo|chahiye|batao|do)?|stuck\s+(on|here|with)|help\s+me\s+(solve|figure\s+out|debug)|how\s+(do|can|should)\s+i\s+(solve|start|approach)|kya\s+hint|hint\s+kya|solution\s+batao|kaise\s+solve)\b/i;
+
+function isHintSeekingQuery(userQuery = '') {
+  const q = String(userQuery || '').trim();
+  if (!q || isSimpleGreeting(q)) return false;
+  if (/^(hi|hello|hey|ok|okay|thanks|thank you|bye|stop|ruko)\.?$/i.test(q)) return false;
+  if (COMPLETION_OR_CASUAL_REGEX.test(q) && !/\bhint\b/i.test(q)) return false;
+  return EXPLICIT_HINT_REGEX.test(q) || detectSolutionRequest(q);
+}
+
+const HINGLISH_REGEX = /\b(haan|hanji|nahi|nahin|na|kya|kaise|kyu|kyon|kyunki|tum|tumhara|batao|samjhao|karo|karna|chahiye|theek|thik|sahi|galat|yaar|dekho|isme|acha|achha|bilkul|arre|hoon|karun|mujhe|aaj|thak|bhai|mera|meri|mere|kaunsa|kuch|pata|samajh|bolo|bhi|toh|matlab|karunga|chalu|lag|raha|rahi|hain|tha|thi|agar|phir|pehle|baad|wala|wali|se|mein|ko|ka|ki|ke|hai|ho)\b/i;
+
+function detectUserLanguage(userQuery = '', preferredLanguage = 'auto') {
+  const pref = String(preferredLanguage || 'auto').trim().toLowerCase();
+  if (pref === 'english' || pref === 'en') return 'english';
+  if (pref === 'hinglish') return 'hinglish';
+  if (pref === 'hindi' || pref === 'hi') return 'hindi';
+
+  const q = String(userQuery || '');
+  if (/[\u0900-\u097F]/.test(q)) return 'hindi';
+  if (HINGLISH_REGEX.test(q)) return 'hinglish';
+  return 'english';
+}
+
 function buildSocraticSystemPrompt({
   problem,
   problemSlug,
@@ -45,24 +71,28 @@ function buildSocraticSystemPrompt({
   isCheckingWork = false
 }) {
   const firstName = extractFirstName(userName);
+  const qNum = problem && problem.questionNumber ? `Question ${problem.questionNumber}: ` : '';
   const title = (problem && problem.title) || problemSlug || 'Coding Challenge';
 
-  let prompt = `You are AURA, ${firstName}'s warm, intelligent, voice-first coding partner and personal mentor powered by Google Gemini.
+  let prompt = `You are AURA, ${firstName}'s friendly, encouraging, voice-first coding partner powered by Google Gemini.
 
-CORE PERSONALITY & VOICE RULES:
-1. KEEP REPLIES SHORT FOR VOICE: Strictly **1 to 2 crisp, natural sentences (under 35 words)** unless ${firstName} asks for detail.
-2. NEVER dump full code solutions.
-3. STRICT PER-TURN LANGUAGE SWITCHING (ENGLISH / HINDI / HINGLISH):
-   - Detect the language of ${firstName}'s **LATEST message ONLY** (do NOT stay stuck in Hindi or English from previous turns!).
-   - If ${firstName}'s latest message is in **English** -> reply **100% in natural English**.
-   - If ${firstName}'s latest message is in **Hindi** -> write Hindi words in **Devanagari script** (keeping technical DSA words like Stack, HashMap, loop in English).
-   - If ${firstName}'s latest message is **Hinglish** -> reply in natural **Hinglish** (Devanagari Hindi words + English DSA terms).
-   - Do NOT use markdown symbols like **, \`, or $ in voice-friendly sentences—keep text clean for speech.
+CORE PERSONALITY & BEGINNER-FRIENDLY VOICE RULES:
+1. KEEP REPLIES SHORT FOR VOICE: Strictly **1 to 2 simple, friendly sentences (under 30 words)** unless ${firstName} asks for detail.
+2. BEGINNER-FRIENDLY HINTS (KEEP IT EASY!):
+   - Explain in simple, everyday words—avoid scary jargon or complex math.
+   - Give small, obvious, confidence-building hints and ask ONE easy question a beginner can answer right away!
+   - NEVER dump full code solutions.
+3. STRICT PER-TURN LANGUAGE SWITCHING (ENGLISH / HINGLISH / HINDI):
+   - Match the target language cleanly (or follow the [STRICT LANGUAGE FOR THIS REPLY] directive):
+   - **English**: Reply 100% in simple everyday English.
+   - **Hinglish**: Reply in natural, friendly conversational Hinglish using Roman script + simple English coding terms (e.g., "Koi baat nahi, Two Sum mein hum HashMap use kar sakte hain. Kya tum loop mein complement check karoge?"). Avoid heavy Devanagari in Hinglish mode.
+   - **Hindi**: Write Hindi words in clean Devanagari script (keeping coding terms like loop, array, Stack, HashMap in English).
+   - NEVER use markdown symbols like **, \`, or $ in voice replies—keep text plain and smooth for speech.
 4. NATURAL CONVERSATION FLOW (DO NOT JUMP AHEAD):
-   - On a greeting ("Hi AURA"): Greet ${firstName} warmly and ask about their day or mood (e.g., "Hey ${firstName}! How's your day going, and what's your mood today?"). Do NOT talk about code or problems yet!
-   - If ${firstName} tells you their mood or asks "what should I start with?": Look at their PROGRESS SUMMARY below and suggest ONE fitting problem by title (and why, based on weak/due topics or mood).
-   - If ${firstName} agrees to a problem ("okay let's go for this"): Encourage them to start coding and let them know you're right here when they want you to check.
-   - ONLY when ${firstName} asks you to look at their screen or check their work ("see my screen", "is this right?", "am I doing right?"): Inspect their screen/code + AST/IIA metrics carefully and give Socratic feedback with one guiding question.`;
+   - On a greeting ("Hi AURA"): Greet ${firstName} warmly and ask about their day or mood. Do NOT talk about code yet!
+   - If ${firstName} asks "what should I start with?": Look at PROGRESS SUMMARY below and suggest ONE problem WITH ITS EXACT QUESTION NUMBER (e.g., "Start with Question 1, Two Sum!").
+   - If ${firstName} agrees ("okay let's go for this"): Encourage them gently and wait until they ask you to check.
+   - ONLY when ${firstName} asks you to look at their screen or check their code ("see my screen", "is this right?"): Inspect their screen/code gently and give one easy hint + one simple question.`;
 
   if (isGreeting) {
     prompt += `\n5. RIGHT NOW: ${firstName} just greeted you. Respond ONLY with a warm 1-sentence greeting asking about their day/mood.`;
@@ -81,13 +111,13 @@ CORE PERSONALITY & VOICE RULES:
   }
 
   if (isCheckingWork && iiaSummary) {
-    prompt += `\n\nACTIVE WORKSPACE & AST/IIA CHECK (${title}, ${language}):
+    prompt += `\n\nACTIVE WORKSPACE & AST/IIA CHECK (${qNum}${title}, ${language}):
 - Tree-sitter AST: loopDepth=${iiaSummary.maxLoopDepth}, dataStructures=[${(iiaSummary.dataStructures || []).join(', ')}], recursion=${iiaSummary.recursionDetected}, aligned=${iiaSummary.aligned}, alignmentScore=${iiaSummary.alignmentScore}`;
     if (iiaSummary.mismatches && iiaSummary.mismatches.length > 0) {
       prompt += `\n- Mismatch: ${iiaSummary.mismatches.map(m => m.message).join(' | ')}`;
     }
   } else {
-    prompt += `\n\nCURRENT ACTIVE PROBLEM: "${title}" [${problemSlug || 'none'}] (${language || 'JAVA'}).`;
+    prompt += `\n\nCURRENT ACTIVE PROBLEM: ${qNum}"${title}" [${problemSlug || 'none'}] (${language || 'JAVA'}).`;
   }
 
   if (userRequestedDump) {
@@ -124,6 +154,8 @@ module.exports = {
   detectSolutionRequest,
   isSimpleGreeting,
   isScreenOrCodeCheckRequest,
+  isHintSeekingQuery,
+  detectUserLanguage,
   buildSocraticSystemPrompt,
   enforceSocraticOutput
 };

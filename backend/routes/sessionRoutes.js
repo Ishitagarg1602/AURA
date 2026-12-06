@@ -46,7 +46,7 @@ router.post('/end', optionalAuthenticateToken, (req, res) => {
 // GET /api/sessions/history
 router.get('/history', optionalAuthenticateToken, (req, res) => {
   try {
-    const userId = (req.user && req.user.userId) || req.query.userId || 'usr_saanvi';
+    const userId = (req.user && req.user.userId) || req.query.userId || 'guest_user';
     const history = sessionStore.getUserSessionHistory(userId);
     return res.json({
       success: true,

@@ -1,4 +1,4 @@
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const crypto = require('crypto');
 const aiService = require('./aiService');
@@ -25,8 +25,85 @@ class VoiceDialogueService {
     this.worker = null;
     this.pending = new Map();
     this.stdoutBuf = '';
-    // Pre-warm Edge-TTS Python worker in background so first spoken reply has zero cold-start lag
+    this.whisperWorker = null;
+    this.whisperPending = new Map();
+    this.whisperStdoutBuf = '';
+    this.hasFfmpeg = false;
+    try {
+      const probe = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore', timeout: 800 });
+      this.hasFfmpeg = probe.status === 0;
+    } catch {
+      this.hasFfmpeg = false;
+    }
+    // Pre-warm Edge-TTS and local Whisper Python workers so voice calls have minimal startup lag
     try { this._ensureWorker(); } catch {}
+    try { this._ensureWhisperWorker(); } catch {}
+  }
+
+  _ensureWhisperWorker() {
+    if (this.whisperWorker && !this.whisperWorker.killed) return this.whisperWorker;
+
+    const workerPath = path.join(__dirname, 'whisper_worker.py');
+    const proc = spawn('python', [workerPath], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: { ...process.env, HF_HUB_DISABLE_SYMLINKS_WARNING: '1' }
+    });
+    proc.unref();
+    proc.stdout.unref();
+    proc.stdin.unref();
+
+    proc.stdout.on('data', (chunk) => {
+      this.whisperStdoutBuf += chunk.toString('utf8');
+      const lines = this.whisperStdoutBuf.split('\n');
+      this.whisperStdoutBuf = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const msg = JSON.parse(trimmed);
+          const cb = this.whisperPending.get(msg.id);
+          if (cb) {
+            this.whisperPending.delete(msg.id);
+            cb(msg);
+          }
+        } catch {
+          // ignore non-JSON output
+        }
+      }
+    });
+
+    proc.on('exit', () => {
+      this.whisperWorker = null;
+      for (const [, cb] of this.whisperPending) {
+        cb({ ok: false, error: 'Whisper worker exited' });
+      }
+      this.whisperPending.clear();
+    });
+
+    this.whisperWorker = proc;
+    return proc;
+  }
+
+  _transcribeWithWhisperWorker(audioBuffer) {
+    return new Promise((resolve) => {
+      try {
+        const proc = this._ensureWhisperWorker();
+        const id = crypto.randomBytes(6).toString('hex');
+        const timer = setTimeout(() => {
+          this.whisperPending.delete(id);
+          resolve(null);
+        }, 12000);
+
+        this.whisperPending.set(id, (msg) => {
+          clearTimeout(timer);
+          resolve(msg && msg.ok ? msg : null);
+        });
+
+        proc.stdin.write(JSON.stringify({ id, b64: audioBuffer.toString('base64') }) + '\n');
+      } catch {
+        resolve(null);
+      }
+    });
   }
 
   _ensureWorker() {
@@ -79,6 +156,9 @@ class VoiceDialogueService {
     return new Promise((resolve) => {
       if (!audioBuffer || audioBuffer.length === 0) {
         return resolve({ buffer: audioBuffer, mimeType, isSilence: true, noiseFiltered: false });
+      }
+      if (!this.hasFfmpeg) {
+        return resolve({ buffer: audioBuffer, mimeType, isSilence: false, noiseFiltered: false });
       }
 
       try {
@@ -147,14 +227,9 @@ class VoiceDialogueService {
     });
   }
 
-  async transcribeAudio({ buffer, mimeType = 'audio/webm' }) {
+  async transcribeAudio({ buffer, mimeType = 'audio/webm', preferredLanguage = 'auto' }) {
     if (!buffer || buffer.length === 0) {
       throw new Error('Audio buffer is empty.');
-    }
-
-    const geminiKey = aiService.getGeminiKey();
-    if (!geminiKey) {
-      throw new Error('GEMINI_API_KEY is required for voice transcription.');
     }
 
     const cleanMime = mimeType.split(';')[0] || 'audio/webm';
@@ -167,6 +242,85 @@ class VoiceDialogueService {
         noiseFiltered: filtered.noiseFiltered,
         transcript: '[SILENCE]'
       };
+    }
+
+    const pref = String(preferredLanguage || 'auto').toLowerCase();
+
+    // 1. Primary: Local faster-whisper AI worker (locked strictly to English / Hindi)
+    const whisperRes = await this._transcribeWithWhisperWorker(filtered.buffer);
+    if (whisperRes && whisperRes.transcript) {
+      const rawTranscript = String(whisperRes.transcript).trim();
+      const detectedLang = whisperRes.language || '';
+      const hasDisallowedScript = /[^\u0000-\u024F\u0900-\u097F\s.,?!'"():;\-0-9]/.test(rawTranscript);
+      const hasHindiScript = /[\u0900-\u097F]/.test(rawTranscript);
+
+      if (rawTranscript === '[SILENCE]') {
+        return {
+          success: true,
+          provider: 'Local-Whisper',
+          model: `faster-whisper (${whisperRes.model || 'tiny'})`,
+          language: detectedLang || null,
+          noiseFiltered: true,
+          transcript: '[SILENCE]'
+        };
+      }
+
+      // High-confidence English speech stays 100% local in ~700ms; Hindi/Hinglish or ambiguous script
+      // is verified with Google Gemini Audio strictly in Devanagari Hindi / Roman Hinglish / English (NEVER Urdu/Chinese/etc.)
+      const geminiKey = aiService.getGeminiKey();
+      const isCleanEnglish = pref === 'english' || (pref === 'auto' && detectedLang === 'en' && !hasHindiScript && !hasDisallowedScript && (whisperRes.languageProb || 0) >= 0.48);
+      if ((!isCleanEnglish || hasDisallowedScript || pref === 'hinglish' || pref === 'hindi') && geminiKey) {
+        const scriptRule = pref === 'hinglish'
+          ? 'Write mixed Hindi + English words naturally in Roman Hinglish (Latin alphabet, e.g. "mujhe nahi pata two sum kaise solve kare"). '
+          : 'If the speaker is speaking Hindi, write Hindi words in clean Devanagari (हिन्दी) and English/DSA terms in English (or Roman Hinglish if mixed). ';
+        try {
+          const gemRes = await auraCognitiveEngine.callGemini({
+            apiKey: geminiKey,
+            generationConfig: { maxOutputTokens: 120, temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
+            systemPrompt:
+              'You are a strict multilingual speech transcriber supporting ONLY English, Hindi (Devanagari हिन्दी), and Hinglish (Roman Hindi + English). ' +
+              'NEVER output Urdu/Arabic script, Chinese, Japanese, Korean, or any other language script under any circumstances. ' +
+              scriptRule +
+              'If there is no clear human speech, return ONLY: [SILENCE]',
+            userPrompt: 'Transcribe this audio accurately:',
+            audioBuffer: filtered.buffer,
+            audioMimeType: filtered.mimeType
+          });
+          const refined = (gemRes.text || '')
+            .replace(/[\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0400-\u04FF]/g, '')
+            .trim();
+          if (refined) {
+            return {
+              success: true,
+              provider: 'Whisper+Gemini',
+              model: `faster-whisper (${whisperRes.model || 'tiny'}) -> ${gemRes.modelUsed}`,
+              language: detectedLang || 'hi',
+              noiseFiltered: true,
+              transcript: refined
+            };
+          }
+        } catch (err) {
+          console.warn('[VoiceDialogueService] Gemini Hindi refine failed, keeping cleaned Whisper output:', err.message);
+        }
+      }
+
+      const cleanedWhisper = rawTranscript
+        .replace(/[\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0400-\u04FF]/g, '')
+        .trim();
+      return {
+        success: true,
+        provider: 'Local-Whisper',
+        model: `faster-whisper (${whisperRes.model || 'tiny'})`,
+        language: detectedLang || null,
+        noiseFiltered: true,
+        transcript: cleanedWhisper || '[SILENCE]'
+      };
+    }
+
+    // 2. Fallback: Google Gemini Audio (GEMINI_API_KEY)
+    const geminiKey = aiService.getGeminiKey();
+    if (!geminiKey) {
+      throw new Error('Local Whisper failed and GEMINI_API_KEY is not configured.');
     }
 
     const res = await auraCognitiveEngine.callGemini({
@@ -227,13 +381,25 @@ class VoiceDialogueService {
     }
 
     const edgeAudio = await this._synthesizeWithWorker(cleanText, voice || UNIFIED_VOICE, '+15%');
-    if (edgeAudio) {
+    if (edgeAudio && edgeAudio.length > 200) {
       return {
         success: true,
         provider: 'Edge-TTS',
         voice: voice || UNIFIED_VOICE,
         mimeType: 'audio/mpeg',
         audioBuffer: edgeAudio
+      };
+    }
+
+    // Retry once if Edge-TTS transient hiccup occurred (restarting worker if wedged)
+    const retryAudio = await this._synthesizeWithWorker(cleanText, voice || UNIFIED_VOICE, '+10%');
+    if (retryAudio && retryAudio.length > 200) {
+      return {
+        success: true,
+        provider: 'Edge-TTS',
+        voice: voice || UNIFIED_VOICE,
+        mimeType: 'audio/mpeg',
+        audioBuffer: retryAudio
       };
     }
 

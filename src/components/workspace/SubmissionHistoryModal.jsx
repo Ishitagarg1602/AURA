@@ -6,6 +6,9 @@ export default function SubmissionHistoryModal({
   onClose = () => {},
   problemSlug = '',
   problemTitle = '',
+  userId = 'guest_user',
+  token = null,
+  initialSubmissionId = null,
   onRestoreCode = () => {}
 }) {
   const [submissions, setSubmissions] = useState([]);
@@ -14,20 +17,34 @@ export default function SubmissionHistoryModal({
   const [error, setError] = useState(null);
   const [restoredId, setRestoredId] = useState(null);
 
-  // Fetch submissions whenever modal opens or problemSlug changes
+  // Clear local state if active user changes so another user's records never flash
+  useEffect(() => {
+    setSubmissions([]);
+    setSelectedSub(null);
+  }, [userId]);
+
+  // Fetch user-scoped submissions whenever modal opens or problemSlug/userId changes
   const fetchHistory = useCallback(async (slug) => {
     if (!slug) return;
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/submissions/${encodeURIComponent(slug)}`);
+      const headers = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(
+        `/api/submissions/${encodeURIComponent(slug)}?userId=${encodeURIComponent(userId || 'guest_user')}`,
+        { headers }
+      );
       const json = await res.json();
       if (!res.ok) {
         throw new Error(json.error || `HTTP error ${res.status}`);
       }
       if (json.success && Array.isArray(json.data)) {
         setSubmissions(json.data);
-        setSelectedSub(json.data.length > 0 ? json.data[0] : null);
+        const matched = initialSubmissionId
+          ? json.data.find((s) => s.submissionId === initialSubmissionId)
+          : null;
+        setSelectedSub(matched || (json.data.length > 0 ? json.data[0] : null));
       } else {
         throw new Error(json.error || 'Failed to parse submission records');
       }
@@ -39,7 +56,7 @@ export default function SubmissionHistoryModal({
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [userId, token, initialSubmissionId]);
 
   useEffect(() => {
     if (isOpen && problemSlug) {
@@ -342,13 +359,103 @@ export default function SubmissionHistoryModal({
                   </div>
                 </div>
 
-                {/* Submitted Code View Area */}
-                <div style={{ flex: 1, padding: '16px 20px', overflowY: 'auto' }}>
+                {/* Submitted Code & Failure Diagnostics Area */}
+                <div style={{ flex: 1, padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {/* Evaluation Metrics Strip */}
+                  <div style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '10px',
+                    padding: '10px 12px',
+                    backgroundColor: 'var(--bg-primary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    color: 'var(--text-secondary)'
+                  }}>
+                    <span>
+                      Tests Passed:{' '}
+                      <strong style={{ color: selectedSub.verdict === 'ACCEPTED' ? 'var(--badge-success-text)' : 'var(--text-primary)' }}>
+                        {selectedSub.passedCount ?? selectedSub.testsPassed ?? 0}/{selectedSub.totalTestCases ?? selectedSub.totalTests ?? 0}
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Independence Score:{' '}
+                      <strong style={{ color: 'var(--accent-color)' }}>
+                        {typeof selectedSub.independenceScore === 'number' ? `${selectedSub.independenceScore}%` : '100%'}
+                      </strong>
+                    </span>
+                    {selectedSub.hintTierUsed > 0 && (
+                      <>
+                        <span>•</span>
+                        <span>Hints Used: <strong style={{ color: 'var(--text-primary)' }}>Tier {selectedSub.hintTierUsed}</strong></span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* What Went Wrong (Compiler Error / First Failed Test Case) */}
+                  {selectedSub.verdict !== 'ACCEPTED' && (selectedSub.compilerOutput || selectedSub.firstFailedCase) && (
+                    <div style={{
+                      padding: '12px 14px',
+                      backgroundColor: 'var(--badge-error-bg)',
+                      border: '1px solid var(--badge-error-border)',
+                      borderRadius: '6px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px'
+                    }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--badge-error-text)' }}>
+                        What Went Wrong ({selectedSub.verdict})
+                      </div>
+
+                      {selectedSub.compilerOutput && (
+                        <pre style={{
+                          margin: 0,
+                          padding: '8px 10px',
+                          backgroundColor: 'var(--bg-primary)',
+                          borderRadius: '4px',
+                          fontSize: '0.76rem',
+                          fontFamily: 'Consolas, "Fira Code", monospace',
+                          color: 'var(--badge-error-text)',
+                          whiteSpace: 'pre-wrap',
+                          overflowX: 'auto'
+                        }}>
+                          {selectedSub.compilerOutput}
+                        </pre>
+                      )}
+
+                      {selectedSub.firstFailedCase && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', fontSize: '0.75rem' }}>
+                          <div style={{ backgroundColor: 'var(--bg-primary)', padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                            <div style={{ color: 'var(--text-muted)', marginBottom: '3px', fontWeight: 600 }}>
+                              Failed Case #{selectedSub.firstFailedCase.testCaseIndex} Input
+                            </div>
+                            <pre style={{ margin: 0, fontFamily: 'monospace', color: 'var(--text-primary)', whiteSpace: 'pre-wrap' }}>
+                              {selectedSub.firstFailedCase.input || '(empty)'}
+                            </pre>
+                          </div>
+                          <div style={{ backgroundColor: 'var(--bg-primary)', padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                            <div style={{ color: 'var(--text-muted)', marginBottom: '3px', fontWeight: 600 }}>Expected Output</div>
+                            <pre style={{ margin: 0, fontFamily: 'monospace', color: '#10b981', whiteSpace: 'pre-wrap' }}>
+                              {selectedSub.firstFailedCase.expectedOutput ?? ''}
+                            </pre>
+                          </div>
+                          <div style={{ backgroundColor: 'var(--bg-primary)', padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
+                            <div style={{ color: 'var(--text-muted)', marginBottom: '3px', fontWeight: 600 }}>Your Output</div>
+                            <pre style={{ margin: 0, fontFamily: 'monospace', color: 'var(--badge-error-text)', whiteSpace: 'pre-wrap' }}>
+                              {selectedSub.firstFailedCase.actualOutput || selectedSub.firstFailedCase.stderr || '(no output)'}
+                            </pre>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div style={{
                     fontSize: '0.8rem',
                     fontWeight: 600,
                     color: 'var(--text-secondary)',
-                    marginBottom: '8px',
                     display: 'flex',
                     justifyContent: 'space-between'
                   }}>
@@ -369,7 +476,7 @@ export default function SubmissionHistoryModal({
                       color: 'var(--text-primary)',
                       whiteSpace: 'pre',
                       overflowX: 'auto',
-                      minHeight: '260px'
+                      minHeight: '220px'
                     }}>
                       <code>{selectedSub.code}</code>
                     </pre>

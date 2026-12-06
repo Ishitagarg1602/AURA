@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import HeaderNavbar from './components/common/HeaderNavbar';
 import LeftSidebarNav from './components/common/LeftSidebarNav';
 import WorkspaceLayout from './components/workspace/WorkspaceLayout';
@@ -18,8 +18,20 @@ import DashboardView from './components/dashboard/DashboardView';
 import LeaderboardView from './components/leaderboard/LeaderboardView';
 import AdminProblemManagerView from './components/admin/AdminProblemManagerView';
 
+function getSlugStorageKey(uid) {
+  return `aura_problem_slug_${String(uid || 'guest_user').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+}
+
+function getLangStorageKey(uid) {
+  return `aura_language_${String(uid || 'guest_user').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+}
+
 function MainCodingWorkspace() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const activeUserId = user?.userId || 'guest_user';
+  const activeUserName = user?.fullName || 'Guest Developer';
+  const activeUserIdRef = useRef(activeUserId);
+  activeUserIdRef.current = activeUserId;
 
   // Top-Level Navigation View: 'workspace' | 'dashboard' | 'leaderboard' | 'admin'
   const [currentView, setCurrentView] = useState('workspace');
@@ -29,18 +41,19 @@ function MainCodingWorkspace() {
   });
 
   const [language, setLanguage] = useState(() => {
-    const stored = localStorage.getItem('aura_language');
+    const stored = localStorage.getItem(getLangStorageKey(activeUserId));
     return (stored === 'JAVA' || stored === 'CPP') ? stored : 'JAVA';
   });
 
   const [selectedSlug, setSelectedSlug] = useState(() => {
-    return localStorage.getItem('aura_problem_slug') || 'two-sum';
+    return localStorage.getItem(getSlugStorageKey(activeUserId)) || 'two-sum';
   });
 
   const [code, setCode] = useState(() => {
-    const initSlug = localStorage.getItem('aura_problem_slug') || 'two-sum';
-    const initLang = localStorage.getItem('aura_language') || 'JAVA';
-    return getInitialCode(initSlug, initLang);
+    const initSlug = localStorage.getItem(getSlugStorageKey(activeUserId)) || 'two-sum';
+    const storedLang = localStorage.getItem(getLangStorageKey(activeUserId));
+    const initLang = (storedLang === 'JAVA' || storedLang === 'CPP') ? storedLang : 'JAVA';
+    return getInitialCode(initSlug, initLang, null, activeUserId);
   });
 
   // AURA Panel Visibility (Docked to the right by default)
@@ -64,14 +77,15 @@ function MainCodingWorkspace() {
 
   // Submission History Modal State
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [historyTargetSubId, setHistoryTargetSubId] = useState(null);
 
   // Graphical Learning UI Visualizer Modal State
   const [isVisualizerOpen, setIsVisualizerOpen] = useState(false);
 
   // Real-Time Socket Connection (Person 2 Engine)
   const socketHook = useSocket({
-    userId: user?.userId || 'usr_saanvi',
-    username: user?.fullName || 'Saanvi Gupta',
+    userId: activeUserId,
+    username: activeUserName,
     autoConnect: true
   });
 
@@ -79,7 +93,7 @@ function MainCodingWorkspace() {
   const webRtcHook = useWebRTC({
     socket: socketHook.socket,
     sessionId: socketHook.activeSession?.sessionId,
-    userId: user?.userId || 'usr_saanvi'
+    userId: activeUserId
   });
 
   // Auto-Save Hook (1000ms debounce, disabled during active collaboration to protect personal draft)
@@ -87,6 +101,7 @@ function MainCodingWorkspace() {
     problemSlug: selectedSlug,
     language,
     code,
+    userId: activeUserId,
     delay: 1000,
     enabled: !socketHook.activeSession?.sessionId
   });
@@ -99,7 +114,8 @@ function MainCodingWorkspace() {
     problemSlug: selectedSlug,
     language,
     code,
-    socket: socketHook.socket
+    socket: socketHook.socket,
+    userId: activeUserId
   });
 
   // Highlighter Pen Hook (Milestone 5)
@@ -107,8 +123,8 @@ function MainCodingWorkspace() {
     problemSlug: selectedSlug,
     language,
     sessionId: socketHook.activeSession?.sessionId,
-    userId: user?.userId || 'usr_saanvi',
-    username: user?.fullName || 'Saanvi Gupta',
+    userId: activeUserId,
+    username: activeUserName,
     socketHook
   });
 
@@ -167,27 +183,50 @@ function MainCodingWorkspace() {
 
   const handleLanguageChange = (nextLang) => {
     if (nextLang === language) return;
-    saveDraftLocally(selectedSlug, language, code);
+    saveDraftLocally(selectedSlug, language, code, activeUserId);
     clearExecution();
-    const nextCode = getInitialCode(selectedSlug, nextLang, problem);
+    const nextCode = getInitialCode(selectedSlug, nextLang, problem, activeUserId);
     setLanguage(nextLang);
     setCode(nextCode);
     try {
-      localStorage.setItem('aura_language', nextLang);
+      localStorage.setItem(getLangStorageKey(activeUserId), nextLang);
     } catch (e) {}
   };
 
   const handleSelectProblem = (nextSlug) => {
     if (nextSlug === selectedSlug) return;
-    saveDraftLocally(selectedSlug, language, code);
+    saveDraftLocally(selectedSlug, language, code, activeUserId);
     clearExecution();
-    const nextCode = getInitialCode(nextSlug, language, null);
+    const nextCode = getInitialCode(nextSlug, language, null, activeUserId);
     setSelectedSlug(nextSlug);
     setCode(nextCode);
     try {
-      localStorage.setItem('aura_problem_slug', nextSlug);
+      localStorage.setItem(getSlugStorageKey(activeUserId), nextSlug);
     } catch (e) {}
   };
+
+  // Isolate editor, selected problem, language, and execution state per account on sign-in / registration / switch
+  const prevUserIdRef = useRef(activeUserId);
+  useEffect(() => {
+    if (prevUserIdRef.current === activeUserId) return;
+    prevUserIdRef.current = activeUserId;
+
+    clearExecution();
+    setAiTurnsUsed(0);
+    setIsHistoryOpen(false);
+    setIncomingSessionRequest(null);
+
+    const fallbackSlug = problems.some((p) => p.slug === 'two-sum')
+      ? 'two-sum'
+      : (problems[0]?.slug || problems[0]?.id || 'two-sum');
+    const nextSlug = localStorage.getItem(getSlugStorageKey(activeUserId)) || fallbackSlug;
+    const storedLang = localStorage.getItem(getLangStorageKey(activeUserId));
+    const nextLang = (storedLang === 'JAVA' || storedLang === 'CPP') ? storedLang : 'JAVA';
+
+    setSelectedSlug(nextSlug);
+    setLanguage(nextLang);
+    setCode(getInitialCode(nextSlug, nextLang, nextSlug === selectedSlug ? problem : null, activeUserId));
+  }, [activeUserId, problems, selectedSlug, problem, clearExecution]);
 
   // 1. Fetch available problems list on initial load
   const fetchProblemsList = useCallback(async () => {
@@ -201,14 +240,15 @@ function MainCodingWorkspace() {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setProblems(json.data);
-        const storedSlug = localStorage.getItem('aura_problem_slug');
+        const uid = activeUserIdRef.current;
+        const storedSlug = localStorage.getItem(getSlugStorageKey(uid));
         const slugExists = storedSlug && json.data.some((p) => p.slug === storedSlug || p.id === storedSlug);
         if (!slugExists && json.data.length > 0) {
           const fallback = json.data.some((p) => p.slug === 'two-sum') ? 'two-sum' : json.data[0].slug || json.data[0].id;
           setSelectedSlug(fallback);
-          setCode(getInitialCode(fallback, language, null));
+          setCode(getInitialCode(fallback, language, null, uid));
           try {
-            localStorage.setItem('aura_problem_slug', fallback);
+            localStorage.setItem(getSlugStorageKey(uid), fallback);
           } catch (e) {}
         }
       } else {
@@ -225,7 +265,7 @@ function MainCodingWorkspace() {
     fetchProblemsList();
   }, [fetchProblemsList]);
 
-  // 2. Fetch full problem details whenever selectedSlug changes
+  // 2. Fetch full problem details whenever selectedSlug or active user changes
   const fetchProblemDetails = useCallback(
     async (slug) => {
       if (!slug) return;
@@ -236,7 +276,7 @@ function MainCodingWorkspace() {
         const json = await res.json();
         if (res.ok && json.success && json.data) {
           setProblem(json.data);
-          const initCode = getInitialCode(slug, language, json.data);
+          const initCode = getInitialCode(slug, language, json.data, activeUserIdRef.current);
           setCode(initCode);
         } else {
           throw new Error(json.message || json.error || `Problem '${slug}' not found.`);
@@ -277,6 +317,8 @@ function MainCodingWorkspace() {
     if (!selectedSlug || isRunning || isSubmitting) return;
     saveNow();
     submitCode(selectedSlug, language, code, {
+      userId: activeUserId,
+      token,
       aiTurnsUsed,
       unresolvedCriticalAlerts
     });
@@ -287,12 +329,12 @@ function MainCodingWorkspace() {
     if (restoredLanguage && (restoredLanguage === 'JAVA' || restoredLanguage === 'CPP')) {
       setLanguage(restoredLanguage);
       try {
-        localStorage.setItem('aura_language', restoredLanguage);
+        localStorage.setItem(getLangStorageKey(activeUserId), restoredLanguage);
       } catch (e) {}
     }
     const targetLang = restoredLanguage === 'JAVA' || restoredLanguage === 'CPP' ? restoredLanguage : language;
     setCode(restoredCode);
-    saveDraftLocally(selectedSlug, targetLang, restoredCode);
+    saveDraftLocally(selectedSlug, targetLang, restoredCode, activeUserId);
     clearExecution();
     setIsHistoryOpen(false);
   };
@@ -304,7 +346,9 @@ function MainCodingWorkspace() {
     }
   }, []);
 
-  const isAdminAuthorized = user?.role === 'Lead Architect' || user?.isAdmin || !user || user?.role?.includes('Admin');
+  const isAdminAuthorized = Boolean(
+    user && (user.role === 'Lead Architect' || user.isAdmin || user.role?.includes('Admin'))
+  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
@@ -360,6 +404,7 @@ function MainCodingWorkspace() {
             }}
           >
             <WorkspaceLayout
+              key={activeUserId}
               problem={problem}
               problems={problems}
               selectedSlug={selectedSlug}
@@ -376,7 +421,10 @@ function MainCodingWorkspace() {
               isSubmitting={isSubmitting}
               onRun={handleRunCode}
               onSubmit={handleSubmitCode}
-              onOpenHistory={() => setIsHistoryOpen(true)}
+              onOpenHistory={() => {
+                setHistoryTargetSubId(null);
+                setIsHistoryOpen(true);
+              }}
               autoSaveStatus={autoSaveStatus}
               theme={theme}
               // AURA Integration Props
@@ -400,6 +448,14 @@ function MainCodingWorkspace() {
             <DashboardView
               user={user}
               onNavigateToWorkspace={() => handleChangeView('workspace')}
+              onInspectSubmission={(slug, submissionId) => {
+                if (slug && slug !== selectedSlug) {
+                  handleSelectProblem(slug);
+                }
+                setHistoryTargetSubId(submissionId || null);
+                handleChangeView('workspace');
+                setIsHistoryOpen(true);
+              }}
               selectedSlug={selectedSlug}
             />
           )}
@@ -423,9 +479,15 @@ function MainCodingWorkspace() {
       </div>
       <SubmissionHistoryModal
         isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
+        onClose={() => {
+          setIsHistoryOpen(false);
+          setHistoryTargetSubId(null);
+        }}
         problemSlug={selectedSlug}
         problemTitle={problem?.title || selectedSlug}
+        userId={activeUserId}
+        token={token}
+        initialSubmissionId={historyTargetSubId}
         onRestoreCode={handleRestoreCode}
       />
       <IncomingCallModal

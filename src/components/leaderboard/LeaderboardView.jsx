@@ -7,15 +7,15 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const currentUserId = user?.userId || 'usr_saanvi';
+  const currentUserId = user?.userId || 'guest_user';
 
   // Fetch leaderboard data based on active filter
   const fetchLeaderboard = useCallback(async (type) => {
     setIsLoading(true);
     setError(null);
     try {
-      // 1. Fetch leaderboard ranking
-      const boardRes = await fetch(`/api/leaderboard?type=${encodeURIComponent(type)}`);
+      // 1. Fetch live leaderboard ranking from backend
+      const boardRes = await fetch(`/api/leaderboard?type=${encodeURIComponent(type)}&userId=${encodeURIComponent(currentUserId)}`);
       const boardData = await boardRes.json();
       if (!boardRes.ok || !boardData.success) {
         throw new Error(boardData.error || 'Failed to load leaderboard');
@@ -218,6 +218,25 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
           overflow: 'hidden'
         }}
       >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid var(--border-color)', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          <span>Live backend rankings ({leaderboard.length} contenders)</span>
+          <button
+            onClick={() => fetchLeaderboard(filterType)}
+            disabled={isLoading}
+            style={{
+              padding: '4px 10px',
+              backgroundColor: 'var(--bg-tertiary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '6px',
+              color: 'var(--text-primary)',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              cursor: isLoading ? 'not-allowed' : 'pointer'
+            }}
+          >
+            {isLoading ? 'Syncing...' : 'Refresh'}
+          </button>
+        </div>
         {isLoading ? (
           <div style={{ padding: '48px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
             Loading {filterType} rankings...

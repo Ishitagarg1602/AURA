@@ -1,12 +1,36 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import ChatGPTVoiceOrb from './ChatGPTVoiceOrb';
+import AuraBlueCloudOrb, { VoiceWaveButton } from './AuraBlueCloudOrb';
 import { useAuth, getUserFirstName } from '../../hooks/useAuth';
+
+// Strict module-level singleton audio player so two voices can NEVER overlap across turns or renders
+let globalActiveAudio = null;
+let globalActiveBlobUrl = null;
+
+function stopAllAuraSpeechSync() {
+  if (globalActiveAudio) {
+    try {
+      globalActiveAudio.onended = null;
+      globalActiveAudio.onerror = null;
+      globalActiveAudio.pause();
+      globalActiveAudio.src = '';
+    } catch {}
+    globalActiveAudio = null;
+  }
+  if (globalActiveBlobUrl) {
+    try { URL.revokeObjectURL(globalActiveBlobUrl); } catch {}
+    globalActiveBlobUrl = null;
+  }
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+}
 
 export default function AiVoicePane({
   problemSlug,
   language = 'JAVA',
   code = '',
-  executionState
+  executionState,
+  onPenaltyApplied = () => {}
 }) {
   const { user } = useAuth();
   const currentUserId = user?.userId || 'guest_user';
@@ -14,8 +38,7 @@ export default function AiVoicePane({
   const prevUserKeyRef = useRef(`${currentUserId}:${currentUserFirstName}`);
 
   const [voiceState, setVoiceState] = useState('standby'); // 'standby' | 'listening' | 'hearing' | 'thinking' | 'speaking' | 'error'
-  const [isCallLive, setIsCallLive] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
   const [transcript, setTranscript] = useState('');
   const [replyText, setReplyText] = useState('');
@@ -23,11 +46,18 @@ export default function AiVoicePane({
   const [errorMessage, setErrorMessage] = useState(null);
   const [textFallback, setTextFallback] = useState('');
   const [isScreenActive, setIsScreenActive] = useState(false);
+  const [voicePenaltyBanner, setVoicePenaltyBanner] = useState(null);
+  const [preferredLanguage, setPreferredLanguage] = useState(() => localStorage.getItem('aura_voice_lang') || 'auto');
+
+  const preferredLangRef = useRef(preferredLanguage);
+  useEffect(() => {
+    preferredLangRef.current = preferredLanguage;
+    try { localStorage.setItem('aura_voice_lang', preferredLanguage); } catch {}
+  }, [preferredLanguage]);
 
   const wsRef = useRef(null);
   const wakeRecRef = useRef(null);
   const wakeActiveRef = useRef(false);
-  const [wakeArmed, setWakeArmed] = useState(false);
   const streamRef = useRef(null);
   const audioCtxRef = useRef(null);
   const analyserRef = useRef(null);
@@ -39,15 +69,21 @@ export default function AiVoicePane({
   const lastVoiceAtRef = useRef(0);
   const isPlayingRef = useRef(false);
   const isThinkingRef = useRef(false);
-  const audioQueueRef = useRef([]);
-  const audioElRef = useRef(null);
   const pulseRef = useRef(null);
   const resumeTimerRef = useRef(null);
-  const isCallLiveRef = useRef(false);
-  const isMutedRef = useRef(false);
+  const playbackTimerRef = useRef(null);
+  const audioStartTimerRef = useRef(null);
+  const isVoiceActiveRef = useRef(false);
   const activeTurnRef = useRef(0);
+  const voiceGenRef = useRef(0);
+  const lastTurnSourceRef = useRef('voice');
   const screenStreamRef = useRef(null);
   const screenVideoRef = useRef(null);
+  const audioUnlockedRef = useRef(false);
+  const micResumeLockRef = useRef(false);
+  const startMicCaptureRef = useRef(null);
+  const finishSegmentRef = useRef(null);
+
   const propsRef = useRef({
     problemSlug,
     language,
@@ -68,9 +104,17 @@ export default function AiVoicePane({
     };
   }, [problemSlug, language, code, executionState, currentUserId, currentUserFirstName]);
 
-  useEffect(() => {
-    isMutedRef.current = isMuted;
-  }, [isMuted]);
+  const unlockAudioPlayback = useCallback(() => {
+    try {
+      if (!audioUnlockedRef.current) {
+        const silent = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
+        const p = silent.play();
+        if (p && p.then) {
+          p.then(() => { audioUnlockedRef.current = true; }).catch(() => {});
+        }
+      }
+    } catch {}
+  }, []);
 
   const getCompilerError = () => {
     const es = propsRef.current.executionState;
@@ -92,63 +136,60 @@ export default function AiVoicePane({
     }
   }, []);
 
-  const interruptAiSpeech = useCallback((notifyServer = true) => {
-    audioQueueRef.current = [];
+  const releaseMicCapture = useCallback(() => {
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      try { recorderRef.current.onstop = null; recorderRef.current.stop(); } catch {}
+    }
+    recorderRef.current = null;
+    isRecordingSpeechRef.current = false;
+    if (animFrameRef.current) { cancelAnimationFrame(animFrameRef.current); animFrameRef.current = null; }
+    if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
+    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    analyserRef.current = null;
+  }, []);
+
+  const resumeMicIfActive = useCallback(() => {
+    if (isVoiceActiveRef.current) {
+      setVoiceState('listening');
+      if (!streamRef.current && startMicCaptureRef.current) {
+        startMicCaptureRef.current().catch(() => {});
+      }
+    } else {
+      setVoiceState('standby');
+    }
+  }, []);
+
+  const clearPlaybackTimers = () => {
+    if (audioStartTimerRef.current) { clearTimeout(audioStartTimerRef.current); audioStartTimerRef.current = null; }
+    if (playbackTimerRef.current) { clearTimeout(playbackTimerRef.current); playbackTimerRef.current = null; }
+    if (resumeTimerRef.current) { clearTimeout(resumeTimerRef.current); resumeTimerRef.current = null; }
+    if (pulseRef.current) { clearInterval(pulseRef.current); pulseRef.current = null; }
+  };
+
+  const stopAllSpeechAndInvalidate = useCallback((notifyServer = true) => {
+    voiceGenRef.current += 1;
+    activeTurnRef.current += 1;
     isPlayingRef.current = false;
-    if (pulseRef.current) {
-      clearInterval(pulseRef.current);
-      pulseRef.current = null;
-    }
-    if (window.speechSynthesis) try { window.speechSynthesis.cancel(); } catch {}
-    if (audioElRef.current) {
-      try { audioElRef.current.pause(); audioElRef.current.src = ''; } catch {}
-      audioElRef.current = null;
-    }
+    isThinkingRef.current = false;
+    clearPlaybackTimers();
+    stopAllAuraSpeechSync();
+    setAudioLevel(0);
     if (notifyServer && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'barge_in' }));
     }
-    setAudioLevel(0);
-    setVoiceState(isCallLiveRef.current ? 'listening' : 'standby');
   }, []);
 
-  const playNextInQueue = useCallback(() => {
-    if (isPlayingRef.current) return;
-    const next = audioQueueRef.current.shift();
-    if (!next) {
-      if (pulseRef.current) { clearInterval(pulseRef.current); pulseRef.current = null; }
-      setAudioLevel(0);
-      if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
-      resumeTimerRef.current = setTimeout(() => {
-        isPlayingRef.current = false;
-        isThinkingRef.current = false;
-        setVoiceState(isCallLiveRef.current ? 'listening' : 'standby');
-      }, 450);
-      return;
-    }
+  const speakWithBrowserFallback = useCallback((text, doneCb, expectedGen) => {
+    if (!text || typeof window === 'undefined' || !window.speechSynthesis) return doneCb();
+    if (expectedGen !== voiceGenRef.current) return;
+    if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
 
-    isPlayingRef.current = true;
-    setVoiceState('speaking');
-    if (pulseRef.current) clearInterval(pulseRef.current);
-    let phase = 0;
-    pulseRef.current = setInterval(() => {
-      phase += 0.25;
-      setAudioLevel(Math.round(35 + Math.sin(phase) * 28 + Math.random() * 14));
-    }, 75);
-
-    const finishChunk = () => {
-      isPlayingRef.current = false;
-      playNextInQueue();
-    };
-
-    if (next.audioBase64) {
-      const audio = new Audio(`data:${next.mimeType};base64,${next.audioBase64}`);
-      audio.playbackRate = 1.12;
-      audioElRef.current = audio;
-      audio.onended = finishChunk;
-      audio.onerror = finishChunk;
-      audio.play().catch(finishChunk);
-    } else if (next.text && window.speechSynthesis) {
-      const cleanSpeech = next.text.replace(/[*_`#>]/g, '').replace(/\$/g, '');
+    try {
+      stopAllAuraSpeechSync();
+      const cleanSpeech = text.replace(/[*_`#>]/g, '').replace(/\$/g, '');
       const utter = new SpeechSynthesisUtterance(cleanSpeech);
       const voices = window.speechSynthesis.getVoices();
       const hasHindi = /[\u0900-\u097F]/.test(cleanSpeech);
@@ -157,14 +198,85 @@ export default function AiVoicePane({
         ? (voices.find(v => /hi-IN|Hindi|Swara|Hemant|Kalpana|Google हिन्दी/i.test(v.name + ' ' + v.lang)) || voices[0])
         : (voices.find(v => /en-IN|India|Neerja|Ravi|Google.*English/i.test(v.name + ' ' + v.lang)) || voices[0]);
       if (preferred) utter.voice = preferred;
-      utter.rate = 1.14;
-      utter.onend = finishChunk;
-      utter.onerror = finishChunk;
+      utter.rate = 1.12;
+      let finished = false;
+      const safeDone = () => { if (!finished) { finished = true; doneCb(); } };
+      utter.onend = safeDone;
+      utter.onerror = safeDone;
+      try { window.speechSynthesis.resume(); } catch {}
       window.speechSynthesis.speak(utter);
-    } else {
-      finishChunk();
+      setTimeout(safeDone, 18000);
+    } catch {
+      doneCb();
     }
   }, []);
+
+  const playSingleReplyAudio = useCallback((payload) => {
+    if (!payload) return;
+    if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
+
+    // Kill ANY existing voice output immediately so two AURA voices can NEVER talk simultaneously
+    stopAllAuraSpeechSync();
+    clearPlaybackTimers();
+    if (streamRef.current) releaseMicCapture();
+
+    const myGen = voiceGenRef.current;
+    isPlayingRef.current = true;
+    setVoiceState('speaking');
+
+    let phase = 0;
+    pulseRef.current = setInterval(() => {
+      phase += 0.25;
+      setAudioLevel(Math.round(35 + Math.sin(phase) * 28 + Math.random() * 14));
+    }, 75);
+
+    let done = false;
+    const finishAll = () => {
+      if (done) return;
+      done = true;
+      clearPlaybackTimers();
+      stopAllAuraSpeechSync();
+      isPlayingRef.current = false;
+      isThinkingRef.current = false;
+      setAudioLevel(0);
+      if (myGen !== voiceGenRef.current) return;
+      resumeTimerRef.current = setTimeout(() => {
+        if (myGen !== voiceGenRef.current) return;
+        resumeMicIfActive();
+      }, 240);
+    };
+
+    playbackTimerRef.current = setTimeout(finishAll, 30000);
+
+    if (payload.audioBase64) {
+      try {
+        const bin = atob(payload.audioBase64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: payload.mimeType || 'audio/mpeg' });
+        const blobUrl = URL.createObjectURL(blob);
+        const audio = new Audio(blobUrl);
+        globalActiveBlobUrl = blobUrl;
+        globalActiveAudio = audio;
+        audio.playbackRate = 1.12;
+        audio.onended = finishAll;
+        audio.onerror = () => speakWithBrowserFallback(payload.text, finishAll, myGen);
+
+        audioStartTimerRef.current = setTimeout(() => {
+          audioStartTimerRef.current = null;
+          if (done || myGen !== voiceGenRef.current) return;
+          if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
+          audio.play().catch(() => speakWithBrowserFallback(payload.text, finishAll, myGen));
+        }, 85);
+      } catch {
+        speakWithBrowserFallback(payload.text, finishAll, myGen);
+      }
+    } else if (payload.text) {
+      speakWithBrowserFallback(payload.text, finishAll, myGen);
+    } else {
+      finishAll();
+    }
+  }, [releaseMicCapture, resumeMicIfActive, speakWithBrowserFallback]);
 
   const ensureWebSocket = useCallback(() => {
     return new Promise((resolve, reject) => {
@@ -176,15 +288,16 @@ export default function AiVoicePane({
       wsRef.current = ws;
 
       ws.onopen = () => resolve(ws);
-      ws.onerror = () => reject(new Error('Failed to connect to AURA live server.'));
+      ws.onerror = () => reject(new Error('Failed to connect to AURA server.'));
       ws.onmessage = (event) => {
         let msg;
         try { msg = JSON.parse(event.data); } catch { return; }
 
         if (msg.type === 'transcript') {
+          if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
           setTranscript(msg.text || '');
         } else if (msg.type === 'request_screen_snapshot') {
-          // On-demand screen capture ONLY when user explicitly asks AURA to look at screen/code
+          if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
           const frame = captureScreenFrame();
           const { problemSlug: pSlug, language: lang, code: editorCode, userId: uid, userName: uName } = propsRef.current;
           ws.send(JSON.stringify({
@@ -196,8 +309,12 @@ export default function AiVoicePane({
             errorMessage: getCompilerError(),
             userId: uid || 'guest_user',
             userName: uName || 'Developer',
+            preferredLanguage: preferredLangRef.current || 'auto',
             screenImageBase64: frame
           }));
+        } else if (msg.type === 'hint_penalty' && msg.penalized) {
+          setVoicePenaltyBanner(`Hint Penalty: -${msg.pointsDeducted} pts (Total: -${msg.totalPenaltyPoints} pts)`);
+          onPenaltyApplied(msg);
         } else if (msg.type === 'iia_update' && msg.iia) {
           setIiaBadge({
             aligned: msg.iia.aligned,
@@ -206,38 +323,43 @@ export default function AiVoicePane({
           });
         } else if (msg.type === 'silence_ignored') {
           isThinkingRef.current = false;
-          setVoiceState(isCallLiveRef.current ? 'listening' : 'standby');
+          resumeMicIfActive();
         } else if (msg.type === 'ai_meta') {
+          if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
           activeTurnRef.current = msg.turnId;
           setReplyText('');
         } else if (msg.type === 'ai_text_delta' && msg.turnId === activeTurnRef.current) {
+          if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
           setReplyText((prev) => prev + msg.delta);
         } else if (msg.type === 'ai_sentence' && msg.turnId === activeTurnRef.current) {
-          audioQueueRef.current.push({
+          if (lastTurnSourceRef.current === 'voice' && !isVoiceActiveRef.current) return;
+          playSingleReplyAudio({
             text: msg.text,
             audioBase64: msg.audioBase64 || null,
             mimeType: msg.mimeType || 'audio/mpeg'
           });
-          playNextInQueue();
         } else if (msg.type === 'ai_turn_done' && msg.turnId === activeTurnRef.current) {
           if (msg.fullText) setReplyText(msg.fullText);
+          if (!isPlayingRef.current) {
+            isThinkingRef.current = false;
+            resumeMicIfActive();
+          }
         } else if (msg.type === 'error') {
           isThinkingRef.current = false;
           setErrorMessage(msg.error);
-          setVoiceState(isCallLiveRef.current ? 'listening' : 'error');
+          if (isVoiceActiveRef.current) resumeMicIfActive();
+          else setVoiceState('error');
         }
       };
     });
-  }, [playNextInQueue]);
+  }, [captureScreenFrame, playSingleReplyAudio, resumeMicIfActive]);
 
   useEffect(() => {
     const nextUserKey = `${currentUserId}:${currentUserFirstName}`;
     if (prevUserKeyRef.current === nextUserKey) return;
     prevUserKeyRef.current = nextUserKey;
 
-    activeTurnRef.current += 1;
-    isThinkingRef.current = false;
-    interruptAiSpeech(false);
+    stopAllSpeechAndInvalidate(false);
     setTranscript('');
     setReplyText('');
     setIiaBadge(null);
@@ -245,10 +367,12 @@ export default function AiVoicePane({
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'reset_call' }));
     }
-  }, [currentUserId, currentUserFirstName, interruptAiSpeech]);
+  }, [currentUserId, currentUserFirstName, stopAllSpeechAndInvalidate]);
 
-  const sendTurnPayload = useCallback(async ({ text = '', audioBlob = null, mimeType = 'audio/webm' }) => {
+  const sendTurnPayload = useCallback(async ({ text = '', audioBlob = null, mimeType = 'audio/webm', source = 'voice' }) => {
     try {
+      stopAllSpeechAndInvalidate(false);
+      lastTurnSourceRef.current = source;
       isThinkingRef.current = true;
       setVoiceState('thinking');
       setErrorMessage(null);
@@ -277,27 +401,28 @@ export default function AiVoicePane({
         errorMessage: getCompilerError(),
         userId: uid || 'guest_user',
         userName: uName || 'Developer',
+        preferredLanguage: preferredLangRef.current || 'auto',
         screenAvailable: !!screenStreamRef.current
       }));
     } catch (err) {
       isThinkingRef.current = false;
       setErrorMessage(err.message);
-      setVoiceState(isCallLiveRef.current ? 'listening' : 'error');
+      setVoiceState(isVoiceActiveRef.current ? 'listening' : 'error');
     }
-  }, [captureScreenFrame, ensureWebSocket]);
+  }, [ensureWebSocket, stopAllSpeechAndInvalidate]);
 
-  const startLiveVadCall = useCallback(async (initialGreetingText = null) => {
+  const startMicCapture = useCallback(async () => {
+    if (!isVoiceActiveRef.current || micResumeLockRef.current) return;
+    micResumeLockRef.current = true;
     try {
-      if (wakeRecRef.current) {
-        try { wakeRecRef.current.onend = null; wakeRecRef.current.abort(); } catch {}
-        wakeRecRef.current = null;
-      }
-      await ensureWebSocket();
-
       if (!streamRef.current) {
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });
+        if (!isVoiceActiveRef.current) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         streamRef.current = stream;
 
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -310,17 +435,9 @@ export default function AiVoicePane({
         analyserRef.current = analyser;
       }
 
-      isCallLiveRef.current = true;
-      setIsCallLive(true);
-      setVoiceState('listening');
-
-      if (initialGreetingText) {
-        sendTurnPayload({ text: initialGreetingText });
-      }
-
       const chosenMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
-      const data = new Uint8Array(analyserRef.current.frequencyBinCount);
-      let noiseFloor = 10;
+      const data = new Uint8Array(analyserRef.current.fftSize);
+      let noiseFloor = 1.8;
 
       const finishSegment = () => {
         if (!isRecordingSpeechRef.current) return;
@@ -329,6 +446,7 @@ export default function AiVoicePane({
           recorderRef.current.stop();
         }
       };
+      finishSegmentRef.current = finishSegment;
 
       const startSegment = () => {
         if (isRecordingSpeechRef.current || !streamRef.current) return;
@@ -344,9 +462,10 @@ export default function AiVoicePane({
         rec.onstop = () => {
           const duration = Date.now() - speechStartedAtRef.current;
           const blob = new Blob(audioChunksRef.current, { type: chosenMime });
-          if (duration >= 450 && blob.size > 1500 && isCallLiveRef.current) {
-            sendTurnPayload({ audioBlob: blob, mimeType: chosenMime });
-          } else if (isCallLiveRef.current && !isPlayingRef.current && !isThinkingRef.current) {
+          if (duration >= 220 && blob.size > 600 && isVoiceActiveRef.current) {
+            releaseMicCapture();
+            sendTurnPayload({ audioBlob: blob, mimeType: chosenMime, source: 'voice' });
+          } else if (isVoiceActiveRef.current && !isPlayingRef.current && !isThinkingRef.current) {
             setVoiceState('listening');
           }
         };
@@ -354,29 +473,33 @@ export default function AiVoicePane({
       };
 
       const loop = () => {
-        if (!analyserRef.current || !isCallLiveRef.current) return;
-        analyserRef.current.getByteFrequencyData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) sum += data[i];
-        const avg = sum / data.length;
-        const level = Math.min(100, Math.round((avg / 90) * 100));
+        if (!analyserRef.current || !isVoiceActiveRef.current) return;
+        analyserRef.current.getByteTimeDomainData(data);
+        let sumSq = 0;
+        for (let i = 0; i < data.length; i++) {
+          const sample = data[i] - 128;
+          sumSq += sample * sample;
+        }
+        const rms = Math.sqrt(sumSq / data.length);
+        const level = Math.min(100, Math.round((rms / 22) * 100));
 
-        if (!isPlayingRef.current && !isMutedRef.current) {
+        if (!isPlayingRef.current) {
           setAudioLevel(level);
         }
 
-        // Completely ignore mic input while AURA is speaking or thinking (no self-hearing echo!)
-        if (!isPlayingRef.current && !isThinkingRef.current && !isMutedRef.current) {
-          const speechThresh = Math.max(18, noiseFloor + 9);
+        if (!isPlayingRef.current && !isThinkingRef.current) {
+          const speechThresh = Math.max(2.4, Math.min(7.5, noiseFloor * 1.45));
           const now = Date.now();
-          if (avg > speechThresh) {
+          if (rms > speechThresh) {
             lastVoiceAtRef.current = now;
             if (!isRecordingSpeechRef.current) startSegment();
+            else if (now - speechStartedAtRef.current > 6500) {
+              finishSegment();
+            }
           } else {
             if (!isRecordingSpeechRef.current) {
-              noiseFloor = noiseFloor * 0.96 + avg * 0.04;
-            } else if (now - lastVoiceAtRef.current > 1650) {
-              // 1.65s of silence -> user finished full English/Hindi/Hinglish sentence!
+              noiseFloor = Math.max(1.2, Math.min(4.5, noiseFloor * 0.94 + rms * 0.06));
+            } else if (now - lastVoiceAtRef.current > 550) {
               finishSegment();
             }
           }
@@ -385,15 +508,43 @@ export default function AiVoicePane({
       };
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = requestAnimationFrame(loop);
+    } finally {
+      micResumeLockRef.current = false;
+    }
+  }, [releaseMicCapture, sendTurnPayload]);
+
+  useEffect(() => {
+    startMicCaptureRef.current = startMicCapture;
+  }, [startMicCapture]);
+
+  const startVoiceMode = useCallback(async (initialGreetingText = null) => {
+    try {
+      unlockAudioPlayback();
+      if (wakeRecRef.current) {
+        try { wakeRecRef.current.onend = null; wakeRecRef.current.abort(); } catch {}
+        wakeRecRef.current = null;
+      }
+      await ensureWebSocket();
+
+      isVoiceActiveRef.current = true;
+      setIsVoiceActive(true);
+
+      if (initialGreetingText) {
+        releaseMicCapture();
+        await sendTurnPayload({ text: initialGreetingText, source: 'voice' });
+      } else {
+        setVoiceState('listening');
+        await startMicCapture();
+      }
     } catch (err) {
       setVoiceState('error');
       setErrorMessage(err.message || 'Microphone access is required for AURA voice.');
     }
-  }, [ensureWebSocket, sendTurnPayload]);
+  }, [ensureWebSocket, releaseMicCapture, sendTurnPayload, startMicCapture, unlockAudioPlayback]);
 
   const startWakeStandby = useCallback(() => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR || isCallLiveRef.current) return;
+    if (!SR || isVoiceActiveRef.current) return;
     if (wakeRecRef.current) {
       try { wakeRecRef.current.onend = null; wakeRecRef.current.abort(); } catch {}
     }
@@ -401,67 +552,79 @@ export default function AiVoicePane({
     const rec = new SR();
     rec.continuous = true;
     rec.interimResults = true;
+    rec.maxAlternatives = 5;
     rec.lang = 'en-IN';
+    const WAKE_WORD_REGEX = /\b(?:hi|hey|hello|high|ok|okay|yo|i|ya)?\s*(?:aura|ara|ora|laura|aurora|aara|oria|nora)\b[,:\s]*(.*)/i;
+
     rec.onresult = (ev) => {
-      if (isCallLiveRef.current) return;
+      if (isVoiceActiveRef.current) return;
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const text = (ev.results[i][0]?.transcript || '').trim();
-        const match = text.match(/\b(?:hi|hey|hello|ok|okay)?\s*(?:aura|ara|ora)\b[,:\s]*(.*)/i);
-        if (match) {
-          const trailing = (match[1] || '').trim();
-          startLiveVadCall(trailing || 'Hi AURA');
-          return;
+        const result = ev.results[i];
+        const altCount = Math.min(result.length || 1, 5);
+        for (let alt = 0; alt < altCount; alt++) {
+          const text = (result[alt]?.transcript || '').trim();
+          const match = text.match(WAKE_WORD_REGEX);
+          if (match) {
+            const trailing = (match[1] || '').trim();
+            startVoiceMode(trailing || 'Hi AURA');
+            return;
+          }
         }
       }
     };
+
+    const scheduleRestart = (delayMs = 180) => {
+      setTimeout(() => {
+        if (!isVoiceActiveRef.current && wakeRecRef.current === rec) {
+          try { rec.start(); } catch {}
+        }
+      }, delayMs);
+    };
+
     rec.onend = () => {
-      if (!isCallLiveRef.current && wakeRecRef.current) {
-        try { rec.start(); } catch {}
+      if (!isVoiceActiveRef.current && wakeRecRef.current === rec) {
+        scheduleRestart(180);
       }
     };
     wakeRecRef.current = rec;
-    rec.onstart = () => { wakeActiveRef.current = true; setWakeArmed(true); };
-    rec.onerror = () => { wakeActiveRef.current = false; setWakeArmed(false); };
-    try { rec.start(); } catch { wakeActiveRef.current = false; setWakeArmed(false); }
+    rec.onstart = () => { wakeActiveRef.current = true; };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        wakeActiveRef.current = false;
+      } else if (!isVoiceActiveRef.current && wakeRecRef.current === rec) {
+        scheduleRestart(350);
+      }
+    };
+    try { rec.start(); } catch { wakeActiveRef.current = false; }
     setVoiceState('standby');
-  }, [startLiveVadCall]);
+  }, [startVoiceMode]);
 
-  const stopLiveCall = useCallback(() => {
-    isCallLiveRef.current = false;
-    isRecordingSpeechRef.current = false;
-    isThinkingRef.current = false;
-    setIsCallLive(false);
-    interruptAiSpeech(true);
-
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      try { recorderRef.current.stop(); } catch {}
-    }
-    if (animFrameRef.current) { cancelAnimationFrame(animFrameRef.current); animFrameRef.current = null; }
-    if (streamRef.current) { streamRef.current.getTracks().forEach(t => t.stop()); streamRef.current = null; }
-    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
-    setAudioLevel(0);
+  const stopVoiceMode = useCallback(() => {
+    isVoiceActiveRef.current = false;
+    setIsVoiceActive(false);
+    stopAllSpeechAndInvalidate(true);
+    releaseMicCapture();
+    setVoiceState('standby');
     startWakeStandby();
-  }, [interruptAiSpeech, startWakeStandby]);
+  }, [releaseMicCapture, startWakeStandby, stopAllSpeechAndInvalidate]);
 
-  // Auto-arm "Hi AURA" wake listening on mount without forcing a button click
   useEffect(() => {
     startWakeStandby();
     const unlockOnce = () => {
-      if (!isCallLiveRef.current && !wakeActiveRef.current) startWakeStandby();
+      unlockAudioPlayback();
+      if (!isVoiceActiveRef.current && !wakeActiveRef.current) startWakeStandby();
       window.removeEventListener('pointerdown', unlockOnce);
     };
     window.addEventListener('pointerdown', unlockOnce);
     return () => {
       window.removeEventListener('pointerdown', unlockOnce);
+      stopAllAuraSpeechSync();
+      clearPlaybackTimers();
+      releaseMicCapture();
       if (wakeRecRef.current) { try { wakeRecRef.current.onend = null; wakeRecRef.current.abort(); } catch {} }
-      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
-      if (wsRef.current) try { wsRef.current.close(); } catch {}
+      if (wsRef.current) { try { wsRef.current.close(); wsRef.current = null; } catch {} }
     };
-  }, [startWakeStandby]);
+  }, [releaseMicCapture, startWakeStandby, unlockAudioPlayback]);
 
   const toggleScreenWatch = async () => {
     if (isScreenActive) {
@@ -489,35 +652,60 @@ export default function AiVoicePane({
   const handleTextDialogue = async () => {
     const q = textFallback.trim();
     if (!q) return;
+    unlockAudioPlayback();
     setTextFallback('');
-    await sendTurnPayload({ text: q });
+    await sendTurnPayload({ text: q, source: 'text' });
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: 'var(--bg-secondary)', overflowY: 'auto', padding: '16px', gap: '12px', alignItems: 'center' }}>
-      <div style={{ width: '100%', maxWidth: '340px' }}>
-        <ChatGPTVoiceOrb
-          isCallActive={isCallLive || voiceState === 'speaking'}
-          isCalling={voiceState === 'thinking'}
-          isMuted={isMuted}
-          audioLevel={audioLevel}
-          friendProfile={{ fullName: 'AURA Socratic Partner', avatar: null }}
-          callingLabel="Thinking..."
-          callingButtonText="Thinking..."
-          onToggleMute={() => setIsMuted(m => !m)}
-          onEndCall={stopLiveCall}
-          onStartCall={() => startLiveVadCall(null)}
-        />
+      {/* ChatGPT-Style Blue Cloud Orb (Tap to Talk / Tap to Stop) */}
+      <AuraBlueCloudOrb
+        voiceState={voiceState}
+        audioLevel={audioLevel}
+        onClick={() => (isVoiceActive ? stopVoiceMode() : startVoiceMode(null))}
+      />
+
+      {/* Voice Language Selector: Auto | English | Hinglish | Hindi */}
+      <div style={{ display: 'flex', gap: '4px', padding: '3px', borderRadius: '18px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)' }}>
+        {[
+          { id: 'auto', label: 'Auto' },
+          { id: 'english', label: 'English' },
+          { id: 'hinglish', label: 'Hinglish' },
+          { id: 'hindi', label: 'हिन्दी' }
+        ].map((opt) => {
+          const active = preferredLanguage === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setPreferredLanguage(opt.id)}
+              style={{
+                padding: '4px 10px',
+                borderRadius: '14px',
+                border: 'none',
+                backgroundColor: active ? '#2563eb' : 'transparent',
+                color: active ? '#fff' : 'var(--text-secondary)',
+                fontSize: '0.72rem',
+                fontWeight: active ? 700 : 500,
+                cursor: 'pointer'
+              }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 14px', borderRadius: '20px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-        <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: voiceState === 'hearing' ? '#ef4444' : voiceState === 'speaking' ? '#10b981' : voiceState === 'standby' ? '#f59e0b' : 'var(--accent-color)' }} />
+      {/* Minimal Single-Line Status Indicator */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 14px', borderRadius: '20px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+        <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: voiceState === 'hearing' ? '#ef4444' : voiceState === 'speaking' ? '#2563eb' : voiceState === 'standby' ? '#f59e0b' : '#3b82f6' }} />
         <span>
-          {voiceState === 'standby' && 'Say "Hi AURA" anytime (auto-listening)...'}
-          {voiceState === 'listening' && (isMuted ? 'Muted' : 'Listening (English / Hindi / Hinglish)...')}
-          {voiceState === 'hearing' && 'Hearing your full sentence...'}
-          {voiceState === 'thinking' && 'AURA is checking code & thinking...'}
-          {voiceState === 'speaking' && 'AURA speaking...'}
+          {voiceState === 'standby' && 'Tap orb or wave button to talk to AURA'}
+          {voiceState === 'listening' && 'Listening...'}
+          {voiceState === 'hearing' && 'Hearing you...'}
+          {voiceState === 'thinking' && 'Thinking...'}
+          {voiceState === 'speaking' && 'Speaking...'}
           {voiceState === 'error' && 'Voice error'}
         </span>
       </div>
@@ -528,45 +716,43 @@ export default function AiVoicePane({
         </div>
       )}
 
+      {voicePenaltyBanner && (
+        <div style={{ fontSize: '0.7rem', padding: '3px 10px', borderRadius: '12px', backgroundColor: 'var(--badge-error-bg)', border: '1px solid var(--badge-error-border)', color: 'var(--badge-error-text)', fontWeight: 700 }}>
+          {voicePenaltyBanner}
+        </div>
+      )}
+
       {errorMessage && (
         <div style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--badge-error-bg)', color: 'var(--badge-error-text)', fontSize: '0.75rem', maxWidth: '340px', width: '100%', textAlign: 'center' }}>
           {errorMessage}
         </div>
       )}
 
+      {/* Minimal Action Pills (Send early / Stop / See My Screen) */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center', width: '100%', maxWidth: '340px' }}>
-        {!isCallLive && !wakeArmed && (
+        {voiceState === 'hearing' && (
           <button
-            onClick={startWakeStandby}
+            onClick={() => finishSegmentRef.current && finishSegmentRef.current()}
             style={{
-              padding: '7px 14px',
-              fontSize: '0.76rem',
-              fontWeight: 600,
-              backgroundColor: 'var(--accent-color)',
-              color: 'var(--accent-text)',
+              padding: '6px 14px',
+              fontSize: '0.75rem',
+              fontWeight: 700,
+              backgroundColor: '#ef4444',
+              color: '#fff',
               border: 'none',
               borderRadius: '20px',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px'
+              cursor: 'pointer'
             }}
           >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-              <line x1="12" y1="19" x2="12" y2="23"></line>
-              <line x1="8" y1="23" x2="16" y2="23"></line>
-            </svg>
-            <span>Arm Mic ("Hi AURA")</span>
+            Send Now
           </button>
         )}
-        {isCallLive && (
+        {isVoiceActive && (
           <button
-            onClick={() => interruptAiSpeech(true)}
+            onClick={stopVoiceMode}
             style={{
-              padding: '7px 12px',
-              fontSize: '0.76rem',
+              padding: '6px 14px',
+              fontSize: '0.75rem',
               fontWeight: 600,
               backgroundColor: 'var(--bg-tertiary)',
               color: 'var(--text-primary)',
@@ -575,7 +761,27 @@ export default function AiVoicePane({
               cursor: 'pointer'
             }}
           >
-            Stop Speaking
+            Stop
+          </button>
+        )}
+        {isScreenActive && (
+          <button
+            onClick={() => {
+              unlockAudioPlayback();
+              sendTurnPayload({ text: 'See my screen and tell me if my code is right.', source: 'text' });
+            }}
+            style={{
+              padding: '6px 12px',
+              fontSize: '0.74rem',
+              fontWeight: 600,
+              backgroundColor: '#2563eb',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '20px',
+              cursor: 'pointer'
+            }}
+          >
+            Check Screen Now
           </button>
         )}
 
@@ -586,9 +792,9 @@ export default function AiVoicePane({
             fontSize: '0.74rem',
             fontWeight: 600,
             borderRadius: '18px',
-            border: `1px solid ${isScreenActive ? 'var(--accent-color)' : 'var(--border-color)'}`,
-            backgroundColor: isScreenActive ? 'var(--accent-light)' : 'var(--bg-tertiary)',
-            color: isScreenActive ? 'var(--accent-color)' : 'var(--text-secondary)',
+            border: `1px solid ${isScreenActive ? '#2563eb' : 'var(--border-color)'}`,
+            backgroundColor: isScreenActive ? 'rgba(37, 99, 235, 0.14)' : 'var(--bg-tertiary)',
+            color: isScreenActive ? '#60a5fa' : 'var(--text-secondary)',
             cursor: 'pointer',
             display: 'inline-flex',
             alignItems: 'center',
@@ -613,16 +819,53 @@ export default function AiVoicePane({
 
       {replyText && (
         <div style={{ width: '100%', maxWidth: '340px', padding: '12px 14px', backgroundColor: 'var(--bg-primary)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', fontSize: '0.82rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--accent-color)', fontWeight: 700, marginBottom: '6px' }}>AURA Socratic Partner</div>
+          <div style={{ fontSize: '0.72rem', color: '#60a5fa', fontWeight: 700, marginBottom: '6px' }}>AURA</div>
           <div style={{ whiteSpace: 'pre-wrap' }}>{replyText}</div>
         </div>
       )}
 
-      <div style={{ width: '100%', maxWidth: '340px', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--border-color)', display: 'flex', gap: '6px' }}>
-        <input type="text" value={textFallback} onChange={(e) => setTextFallback(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleTextDialogue()} placeholder="Or type in English / Hindi / Hinglish..." style={{ flex: 1, padding: '6px 10px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '0.78rem', color: 'var(--text-primary)', outline: 'none' }} />
-        <button onClick={handleTextDialogue} disabled={!textFallback.trim()} style={{ padding: '6px 12px', backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: 'var(--radius-sm)', fontSize: '0.78rem', fontWeight: 600, cursor: textFallback.trim() ? 'pointer' : 'not-allowed', opacity: textFallback.trim() ? 1 : 0.6 }}>
-          Send
-        </button>
+      {/* Bottom Input + ChatGPT Blue Waveform Circle Button */}
+      <div style={{ width: '100%', maxWidth: '340px', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <input
+          type="text"
+          value={textFallback}
+          onChange={(e) => setTextFallback(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleTextDialogue()}
+          placeholder="Ask in English, Hinglish, or Hindi..."
+          style={{
+            flex: 1,
+            padding: '8px 12px',
+            backgroundColor: 'var(--bg-tertiary)',
+            border: '1px solid var(--border-color)',
+            borderRadius: '20px',
+            fontSize: '0.78rem',
+            color: 'var(--text-primary)',
+            outline: 'none'
+          }}
+        />
+        {textFallback.trim() ? (
+          <button
+            onClick={handleTextDialogue}
+            style={{
+              padding: '8px 14px',
+              backgroundColor: '#2563eb',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '20px',
+              fontSize: '0.78rem',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            Send
+          </button>
+        ) : (
+          <VoiceWaveButton
+            size={36}
+            isActive={isVoiceActive}
+            onClick={() => (isVoiceActive ? stopVoiceMode() : startVoiceMode(null))}
+          />
+        )}
       </div>
     </div>
   );

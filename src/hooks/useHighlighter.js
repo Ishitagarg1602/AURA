@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 function getScopedStorageKey(userId, problemSlug, language) {
-  const uid = userId || 'usr_saanvi';
+  const uid = userId || 'guest_user';
   const slug = problemSlug || 'two-sum';
   const lang = language || 'JAVA';
   return `aura_annotations_${uid}_${slug}_${lang}`;
@@ -10,31 +10,12 @@ function getScopedStorageKey(userId, problemSlug, language) {
 function loadScopedAnnotations(userId, problemSlug, language) {
   if (typeof window === 'undefined') return [];
   const scopedKey = getScopedStorageKey(userId, problemSlug, language);
-  const legacyKey = `aura_annotations_${problemSlug}`;
 
   try {
     const stored = localStorage.getItem(scopedKey);
     if (stored) {
       const parsed = JSON.parse(stored);
       if (Array.isArray(parsed)) return parsed;
-    }
-
-    // Backward-compatibility: migrate existing annotations for this owner
-    const legacyStored = localStorage.getItem(legacyKey);
-    if (legacyStored) {
-      const parsed = JSON.parse(legacyStored);
-      if (Array.isArray(parsed)) {
-        const owned = parsed.filter((a) => {
-          const isOwner = !a.senderId || a.senderId === userId;
-          if (!isOwner) return false;
-          if (a.targetType === 'code' && a.language && a.language !== language) return false;
-          return true;
-        });
-        if (owned.length > 0) {
-          localStorage.setItem(scopedKey, JSON.stringify(owned));
-          return owned;
-        }
-      }
     }
   } catch (err) {
     console.warn('[useHighlighter] Error reading scoped annotations:', err);
@@ -50,8 +31,8 @@ export function useHighlighter({
   problemSlug = 'two-sum',
   language = 'JAVA',
   sessionId = null,
-  userId = 'usr_saanvi',
-  username = 'Saanvi Gupta',
+  userId = 'guest_user',
+  username = 'Guest Developer',
   socketHook = null
 } = {}) {
   const isApplyingRemoteRef = useRef(false);

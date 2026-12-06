@@ -101,7 +101,7 @@ export default function ProblemViewPane({
         >
           {problems.map((p, idx) => (
             <option key={`${p.id || p.slug}_${idx}`} value={p.slug || p.id}>
-              {p.title} ({p.difficulty})
+              {p.questionNumber || (idx + 1)}. {p.title} ({p.difficulty})
             </option>
           ))}
         </select>
@@ -155,7 +155,7 @@ export default function ProblemViewPane({
             {/* Title & Metadata Badges */}
             <div>
               <h2 style={{ fontSize: '1.35rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '10px' }}>
-                {problem.title}
+                {problem.questionNumber ? <strong style={{ fontWeight: 800 }}>{problem.questionNumber}. </strong> : ''}{problem.title}
               </h2>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {problem.difficulty && (() => {

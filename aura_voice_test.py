@@ -142,7 +142,7 @@ with col2:
         if (!item) {{
           setTimeout(() => {{
             playing = false; thinking = false;
-            if (callLive) statusEl.textContent = 'Status: Listening — speak your full sentence in English, Hindi, or Hinglish...';
+            if (callLive) statusEl.textContent = 'Status: Listening — speak in English, Hindi, or Hinglish...';
           }}, 450);
           return;
         }}
@@ -150,21 +150,11 @@ with col2:
         statusEl.textContent = 'Status: AURA speaking...';
         const done = () => {{ playing = false; playNext(); }};
         if (item.b64) {{
-          const a = new Audio(`data:${{item.mime}};base64,${{item.b64}}`);
-          a.playbackRate = 1.12;
-          curAudio = a; a.onended = done; a.onerror = done; a.play().catch(done);
-        }} else if (item.text && window.speechSynthesis) {{
-          const cleanSpeech = item.text.replace(/[*_`#>]/g, '').replace(/\\$/g, '');
-          const u = new SpeechSynthesisUtterance(cleanSpeech);
-          const voices = window.speechSynthesis.getVoices();
-          const hasHindi = /[\\u0900-\\u097F]/.test(cleanSpeech);
-          u.lang = hasHindi ? 'hi-IN' : 'en-IN';
-          const pref = hasHindi
-            ? (voices.find(v => /hi-IN|Hindi|Swara|Hemant|Kalpana|Google हिन्दी/i.test(v.name + ' ' + v.lang)) || voices[0])
-            : (voices.find(v => /en-IN|India|Neerja|Ravi|Google.*English/i.test(v.name + ' ' + v.lang)) || voices[0]);
-          if (pref) u.voice = pref;
-          u.rate = 1.14; u.onend = done; u.onerror = done;
-          window.speechSynthesis.speak(u);
+          if (!curAudio) curAudio = new Audio();
+          curAudio.pause();
+          curAudio.src = `data:${{item.mime}};base64,${{item.b64}}`;
+          curAudio.playbackRate = 1.15;
+          curAudio.onended = done; curAudio.onerror = done; curAudio.play().catch(done);
         }} else done();
       }}
 
@@ -247,14 +237,15 @@ with col2:
           analyser.getByteFrequencyData(buf);
           const avg = buf.reduce((a,b)=>a+b,0) / buf.length;
           if (!playing && !thinking) {{
-            const thresh = Math.max(18, noiseFloor + 9);
+            const thresh = Math.max(24, noiseFloor * 1.55);
             const now = Date.now();
             if (avg > thresh) {{
               lastVoice = now;
               if (!isRec) startSeg();
+              else if (now - speechStart > 6500) stopSeg();
             }} else {{
-              if (!isRec) noiseFloor = noiseFloor * 0.96 + avg * 0.04;
-              else if (now - lastVoice > 1650) stopSeg();
+              if (!isRec) noiseFloor = Math.min(25, noiseFloor * 0.94 + avg * 0.06);
+              else if (now - lastVoice > 950) stopSeg();
             }}
           }}
           requestAnimationFrame(vadLoop);

@@ -1,30 +1,53 @@
 import React, { useState, useMemo } from 'react';
 
+function toLocalDateKey(input) {
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 /**
  * GitHub-Style Submission Activity Heatmap for AURA Dashboard
- * Maps real submission timestamps into daily activity buckets over the past 26 weeks.
+ * Maps unique new problems coded per local day over the past 26 weeks.
+ * Repeated submissions of the same problem do not light up the square; green activates at 2+ unique new codes.
  */
 export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
   const [hoveredCell, setHoveredCell] = useState(null);
 
-  // Generate 26 weeks (182 days) leading up to today
-  const { calendarGrid, monthLabels, totalSubmissionsCount, activeDaysCount } = useMemo(() => {
-    // Group actual submissions by YYYY-MM-DD
-    const countsByDate = {};
-    (submissions || []).forEach((sub) => {
-      const dateStr = (sub.createdAt || sub.submittedAt || '').slice(0, 10);
-      if (dateStr) {
-        countsByDate[dateStr] = (countsByDate[dateStr] || 0) + 1;
+  // Generate 26 Sunday-aligned weeks ending on today in local timezone
+  const { calendarGrid, monthLabels, totalSubmissionsCount, uniqueProblemsCount } = useMemo(() => {
+    const newProblemsByDate = {};
+    const totalByDate = {};
+    const seenProblems = new Set();
+
+    // Sort oldest -> newest so a repeated problem only counts once on the first day it was coded
+    const chronological = [...(submissions || [])].sort(
+      (a, b) => new Date(a.createdAt || a.submittedAt || 0) - new Date(b.createdAt || b.submittedAt || 0)
+    );
+
+    chronological.forEach((sub) => {
+      const ts = sub.createdAt || sub.submittedAt;
+      const dateStr = toLocalDateKey(ts);
+      if (!dateStr) return;
+
+      totalByDate[dateStr] = (totalByDate[dateStr] || 0) + 1;
+      const slug = sub.problemSlug || sub.problemId || sub.submissionId;
+      if (slug && !seenProblems.has(slug)) {
+        seenProblems.add(slug);
+        newProblemsByDate[dateStr] = (newProblemsByDate[dateStr] || 0) + 1;
       }
     });
 
     const now = new Date();
-    const totalDays = 26 * 7; // 26 full weeks
-    const todayDayOfWeek = now.getDay(); // 0 = Sunday, 1 = Monday, ...
-    
-    // Start date aligned to Sunday 26 weeks ago
+    now.setHours(0, 0, 0, 0);
+    const todayDayOfWeek = now.getDay(); // 0 = Sunday .. 6 = Saturday
+    const totalDays = 25 * 7 + todayDayOfWeek + 1; // 25 prior full weeks + current week ending today
+
     const startDate = new Date(now);
-    startDate.setDate(now.getDate() - (totalDays - 1 + (todayDayOfWeek === 0 ? 0 : todayDayOfWeek)));
+    startDate.setDate(now.getDate() - (totalDays - 1));
     startDate.setHours(0, 0, 0, 0);
 
     const grid = [];
@@ -33,16 +56,14 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
     let lastMonth = -1;
 
     let subTotal = 0;
-    let daysWithSubs = 0;
 
     const iterDate = new Date(startDate);
     for (let i = 0; i < totalDays; i++) {
-      const dateStr = iterDate.toISOString().slice(0, 10);
-      const count = countsByDate[dateStr] || 0;
-      subTotal += count;
-      if (count > 0) daysWithSubs++;
+      const dateStr = toLocalDateKey(iterDate);
+      const count = newProblemsByDate[dateStr] || 0;
+      const totalCount = totalByDate[dateStr] || 0;
+      subTotal += totalCount;
 
-      // Track month transitions
       const monthIdx = iterDate.getMonth();
       if (iterDate.getDay() === 0 && monthIdx !== lastMonth) {
         months.push({
@@ -60,7 +81,8 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
           day: 'numeric',
           year: 'numeric'
         }),
-        count
+        count,
+        totalCount
       });
 
       if (currentWeek.length === 7) {
@@ -79,14 +101,14 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
       calendarGrid: grid,
       monthLabels: months,
       totalSubmissionsCount: subTotal,
-      activeDaysCount: daysWithSubs
+      uniqueProblemsCount: seenProblems.size
     };
   }, [submissions]);
 
-  // Color intensity scale
+  // Green square activates after 2+ unique new codes (never from repeating the same question)
   const getCellColor = (count) => {
-    if (count === 0) return 'var(--bg-tertiary)';
-    if (count <= 2) return '#10b98140'; // 25% emerald
+    if (count < 2) return 'var(--bg-tertiary)';
+    if (count === 2) return '#10b98140'; // 25% emerald
     if (count <= 4) return '#10b98180'; // 50% emerald
     if (count <= 7) return '#10b981bf'; // 75% emerald
     return '#10b981'; // 100% emerald
@@ -114,7 +136,7 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
             Submission Activity Heatmap
           </h3>
           <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-            Real timestamps from your platform submissions over the past 6 months
+            Turns green at 2+ unique new questions per day (repeated attempts excluded)
           </span>
         </div>
 
@@ -122,6 +144,10 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
           <div>
             <span style={{ color: 'var(--text-muted)' }}>Streak: </span>
             <strong style={{ color: 'var(--text-primary)' }}>{streakDays} Days</strong>
+          </div>
+          <div>
+            <span style={{ color: 'var(--text-muted)' }}>Unique Problems: </span>
+            <strong style={{ color: 'var(--text-primary)' }}>{uniqueProblemsCount}</strong>
           </div>
           <div>
             <span style={{ color: 'var(--text-muted)' }}>Total Submissions: </span>
@@ -223,7 +249,7 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
           color: 'var(--text-muted)'
         }}
       >
-        <span>Less</span>
+        <span>0–1</span>
         {[0, 2, 4, 7, 10].map((lvl, idx) => (
           <div
             key={idx}
@@ -236,7 +262,7 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
             }}
           />
         ))}
-        <span>More</span>
+        <span>8+ new problems</span>
       </div>
 
       {/* Floating Hover Tooltip */}
@@ -260,7 +286,9 @@ export default function ActivityHeatmap({ submissions = [], streakDays = 0 }) {
             whiteSpace: 'nowrap'
           }}
         >
-          {hoveredCell.count === 0 ? 'No submissions' : `${hoveredCell.count} submission${hoveredCell.count > 1 ? 's' : ''}`} on {hoveredCell.dateFormatted}
+          {hoveredCell.count === 0 && hoveredCell.totalCount === 0
+            ? 'No submissions'
+            : `${hoveredCell.count} new problem${hoveredCell.count === 1 ? '' : 's'} (${hoveredCell.totalCount} submission${hoveredCell.totalCount === 1 ? '' : 's'})`} on {hoveredCell.dateFormatted}
         </div>
       )}
     </div>

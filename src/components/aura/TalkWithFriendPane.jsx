@@ -8,7 +8,7 @@ import CollaborativeScratchpad from './CollaborativeScratchpad';
 import FriendChatPane from './FriendChatPane';
 import CollaborativeWhiteboard from '../whiteboard/CollaborativeWhiteboard';
 import WhiteboardModal from '../whiteboard/WhiteboardModal';
-import { useAuth, DEMO_ACCOUNTS } from '../../hooks/useAuth';
+import { useAuth } from '../../hooks/useAuth';
 import { soundEffects } from '../../utils/soundEffects';
 
 export default function TalkWithFriendPane({
@@ -17,8 +17,8 @@ export default function TalkWithFriendPane({
   socketHook,
   webRtcHook
 }) {
-  const { user, switchDemoUser } = useAuth();
-  const currentUserId = user?.userId || 'usr_saanvi';
+  const { user } = useAuth();
+  const currentUserId = user?.userId || 'guest_user';
 
   const {
     onlineUsers = [],
@@ -154,7 +154,7 @@ export default function TalkWithFriendPane({
     if (!onSessionDeclined) return;
     const unsubscribe = onSessionDeclined((data) => {
       console.log('[TalkWithFriend] Session declined by friend:', data);
-      const friendObj = friends.find((f) => f.userId === data?.targetId) || DEMO_ACCOUNTS.find((a) => a.userId === data?.targetId);
+      const friendObj = friends.find((f) => f.userId === data?.targetId);
       const friendName = friendObj ? friendObj.fullName : 'Your friend';
       setPendingFriendId(null);
       setDeclineNotice(`${friendName} is not available right now.`);
@@ -254,8 +254,7 @@ export default function TalkWithFriendPane({
     : null;
 
   const activeFriendProfile =
-    friends.find((f) => f.userId === activeFriendId) ||
-    DEMO_ACCOUNTS.find((a) => a.userId === activeFriendId) || {
+    friends.find((f) => f.userId === activeFriendId) || {
       userId: activeFriendId,
       fullName: activeSession?.requesterName || 'Collaboration Partner',
       avatar: `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(activeFriendId || 'Friend')}&backgroundColor=ffd5dc,ffdfbf`
@@ -799,13 +798,13 @@ export default function TalkWithFriendPane({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <img
-              src={user?.avatar || `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(user?.fullName || 'User')}&backgroundColor=b6e3f4,c0aede`}
-              alt={user?.fullName}
+              src={user?.avatar || `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(user?.fullName || 'Guest')}&backgroundColor=b6e3f4,c0aede`}
+              alt={user?.fullName || 'Guest'}
               style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }}
             />
             <div style={{ fontSize: '0.8rem' }}>
               <span style={{ color: 'var(--text-muted)' }}>Logged in as: </span>
-              <strong style={{ color: 'var(--text-primary)' }}>{user?.fullName}</strong>
+              <strong style={{ color: 'var(--text-primary)' }}>{user?.fullName || 'Guest (Sign in to collaborate)'}</strong>
             </div>
           </div>
           <span
@@ -820,48 +819,6 @@ export default function TalkWithFriendPane({
           >
             ● Active
           </span>
-        </div>
-
-        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-          To test with another window, switch this window to a friend:
-        </div>
-
-        <div style={{ display: 'flex', gap: '6px' }}>
-          {DEMO_ACCOUNTS.map((acc) => {
-            const isMe = acc.userId === user?.userId;
-            if (isMe) return null;
-            return (
-              <button
-                key={acc.userId}
-                type="button"
-                onClick={() => switchDemoUser(acc)}
-                title={`Switch active user to ${acc.fullName}`}
-                style={{
-                  flex: 1,
-                  padding: '6px 8px',
-                  backgroundColor: 'var(--bg-secondary)',
-                  border: '1px solid var(--accent-color)',
-                  borderRadius: '6px',
-                  fontSize: '0.74rem',
-                  fontWeight: 600,
-                  color: 'var(--accent-color)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '5px',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                  <circle cx="8.5" cy="7" r="4"/>
-                  <polyline points="17 11 19 13 23 9"/>
-                </svg>
-                <span>Switch to {acc.fullName.split(' ')[0]}</span>
-              </button>
-            );
-          })}
         </div>
       </div>
 

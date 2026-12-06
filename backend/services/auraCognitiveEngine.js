@@ -1,7 +1,7 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const problemStore = require('../models/ProblemStore');
 
-const GEMINI_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+const GEMINI_MODELS = ['gemini-3.1-flash-lite-preview', 'gemini-flash-lite-latest', 'gemini-3-flash-preview', 'gemini-flash-latest'];
 
 class AuraCognitiveEngine {
   constructor() {
@@ -90,12 +90,7 @@ class AuraCognitiveEngine {
     if (!this.skillGraphs.has(userId)) {
       this.skillGraphs.set(userId, {
         userId,
-        topics: {
-          Arrays: { mastery: 0.72, attempts: 5, independentSolves: 4, retentionRisk: 'low', lastPracticed: new Date().toISOString() },
-          HashMap: { mastery: 0.65, attempts: 3, independentSolves: 2, retentionRisk: 'medium', lastPracticed: new Date().toISOString() },
-          Graphs: { mastery: 0.25, attempts: 1, independentSolves: 0, retentionRisk: 'high', lastPracticed: null },
-          'Dynamic Programming': { mastery: 0.20, attempts: 0, independentSolves: 0, retentionRisk: 'high', lastPracticed: null }
-        },
+        topics: {},
         misconceptions: []
       });
     }
@@ -164,8 +159,13 @@ class AuraCognitiveEngine {
     let lastErr = null;
     for (const modelName of GEMINI_MODELS) {
       try {
-        const modelOpts = generationConfig ? { model: modelName, generationConfig } : { model: modelName };
-        const model = genAI.getGenerativeModel(modelOpts);
+        const cfg = { maxOutputTokens: 220, temperature: 0.6, ...(generationConfig || {}) };
+        if (modelName.includes('2.5') || modelName.includes('3-')) {
+          cfg.thinkingConfig = cfg.thinkingConfig || { thinkingBudget: 0 };
+        } else {
+          delete cfg.thinkingConfig;
+        }
+        const model = genAI.getGenerativeModel({ model: modelName, generationConfig: cfg });
         const result = await model.generateContent(parts);
         return { text: result.response.text(), modelUsed: `Gemini (${modelName})` };
       } catch (err) {
@@ -193,8 +193,13 @@ class AuraCognitiveEngine {
     let lastErr = null;
     for (const modelName of GEMINI_MODELS) {
       try {
-        const modelOpts = generationConfig ? { model: modelName, generationConfig } : { model: modelName };
-        const model = genAI.getGenerativeModel(modelOpts);
+        const cfg = { maxOutputTokens: 220, temperature: 0.6, ...(generationConfig || {}) };
+        if (modelName.includes('2.5') || modelName.includes('3-')) {
+          cfg.thinkingConfig = cfg.thinkingConfig || { thinkingBudget: 0 };
+        } else {
+          delete cfg.thinkingConfig;
+        }
+        const model = genAI.getGenerativeModel({ model: modelName, generationConfig: cfg });
         const streamResult = await model.generateContentStream(parts);
         for await (const chunk of streamResult.stream) {
           const text = chunk.text();

@@ -7,7 +7,9 @@ import StatusBadge from '../common/StatusBadge';
  * Maps problem slugs or titles to one of the 20 canonical DSA topics
  */
 function classifyProblemTopic(problemSlug = '', problemTitle = '', category = '') {
-  const text = `${problemSlug} ${problemTitle} ${category}`.toLowerCase();
+  const rawCat = String(category || '').trim();
+  if (CANONICAL_TOPICS.includes(rawCat)) return rawCat;
+  const text = `${problemSlug} ${problemTitle} ${category}`.toLowerCase().replace(/[-_]/g, ' ');
 
   if (text.includes('tree') || text.includes('bst') || text.includes('preorder') || text.includes('inorder')) return 'Trees & BST';
   if (text.includes('trie')) return 'Tries';
@@ -34,6 +36,7 @@ function classifyProblemTopic(problemSlug = '', problemTitle = '', category = ''
 export default function DashboardView({
   user,
   onNavigateToWorkspace = () => {},
+  onInspectSubmission = null,
   selectedSlug = 'two-sum'
 }) {
   const [userRankData, setUserRankData] = useState(null);
@@ -42,43 +45,28 @@ export default function DashboardView({
   const [error, setError] = useState(null);
   const [selectedTopic, setSelectedTopic] = useState(null);
 
-  const userId = user?.userId || 'usr_saanvi';
+  const userId = user?.userId || 'guest_user';
 
-  // 1. Fetch legitimate user analytics from /api/leaderboard/user/:userId
-  // and past submissions from /api/submissions/:problemSlug
+  // 1. Fetch live user analytics from /api/leaderboard/user/:userId
+  // and all submissions across all problems from /api/submissions/user/:userId
   const fetchDashboardData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      // Fetch User Stats
-      const userRes = await fetch(`/api/leaderboard/user/${encodeURIComponent(userId)}`);
+      const [userRes, subRes] = await Promise.all([
+        fetch(`/api/leaderboard/user/${encodeURIComponent(userId)}`),
+        fetch(`/api/submissions/user/${encodeURIComponent(userId)}`)
+      ]);
+
       const userData = await userRes.json();
       if (userData.success && userData.user) {
         setUserRankData(userData.user);
       }
 
-      // Fetch Submissions for current problem & common problems
-      const slugsToProbe = [selectedSlug, 'two-sum', 'climbing-stairs', 'same-tree'];
-      const subPromises = slugsToProbe.map(slug =>
-        fetch(`/api/submissions/${encodeURIComponent(slug)}`)
-          .then(r => r.json())
-          .then(d => (d.success && Array.isArray(d.data) ? d.data : []))
-          .catch(() => [])
-      );
+      const subData = await subRes.json();
+      const userSubs = subData.success && Array.isArray(subData.data) ? subData.data : [];
 
-      const allSubArrays = await Promise.all(subPromises);
-      const flattened = allSubArrays.flat();
-      
-      // Remove duplicate submissionIds
-      const seen = new Set();
-      const uniqueSubs = flattened.filter(s => {
-        if (!s.submissionId || seen.has(s.submissionId)) return false;
-        seen.add(s.submissionId);
-        return true;
-      });
-
-      // Sort newest first
-      uniqueSubs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      const uniqueSubs = [...userSubs].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
       setSubmissions(uniqueSubs);
     } catch (err) {
       console.error('[DashboardView] Error fetching data:', err);
@@ -98,59 +86,33 @@ export default function DashboardView({
     const alpha = 0.25;
     const skills = {};
 
-    // Initialize all 20 topics with baseline data
     CANONICAL_TOPICS.forEach((t) => {
       skills[t] = {
         topic: t,
         mastery: 0,
         solves: 0,
+        solvedSlugs: new Set(),
         independentSolves: 0,
         totalAttempts: 0
       };
     });
 
-    // Baseline proficiency for seeded demo accounts (from platform user profile)
-    if (userRankData?.problemsSolved > 0) {
-      // Distribute solved count across core topics proportionally to user's independence rate
-      const baseIndep = (userRankData.independenceRate || 90) / 100;
-      const coreProficiency = Math.min(100, Math.round(userRankData.independenceRate || 85));
-
-      skills['Arrays'].mastery = Math.min(100, Math.round(coreProficiency * 0.95));
-      skills['Hash Tables'].mastery = Math.min(100, Math.round(coreProficiency * 0.90));
-      skills['Two Pointers'].mastery = Math.min(100, Math.round(coreProficiency * 0.88));
-      skills['Dynamic Programming'].mastery = Math.min(100, Math.round(coreProficiency * 0.78));
-      skills['Binary Search'].mastery = Math.min(100, Math.round(coreProficiency * 0.82));
-      skills['Trees & BST'].mastery = Math.min(100, Math.round(coreProficiency * 0.75));
-      skills['Graphs (BFS/DFS)'].mastery = Math.min(100, Math.round(coreProficiency * 0.70));
-      skills['Strings'].mastery = Math.min(100, Math.round(coreProficiency * 0.85));
-      skills['Stack'].mastery = Math.min(100, Math.round(coreProficiency * 0.72));
-      skills['Queue & Heap'].mastery = Math.min(100, Math.round(coreProficiency * 0.68));
-      skills['Linked Lists'].mastery = Math.min(100, Math.round(coreProficiency * 0.80));
-      skills['Sliding Window'].mastery = Math.min(100, Math.round(coreProficiency * 0.74));
-      skills['Greedy Algorithms'].mastery = Math.min(100, Math.round(coreProficiency * 0.65));
-      skills['Dijkstra & Shortest Path'].mastery = Math.min(100, Math.round(coreProficiency * 0.60));
-      skills['Backtracking'].mastery = Math.min(100, Math.round(coreProficiency * 0.58));
-      skills['Divide & Conquer'].mastery = Math.min(100, Math.round(coreProficiency * 0.62));
-      skills['Bit Manipulation'].mastery = Math.min(100, Math.round(coreProficiency * 0.55));
-      skills['Tries'].mastery = Math.min(100, Math.round(coreProficiency * 0.50));
-      skills['Union Find'].mastery = Math.min(100, Math.round(coreProficiency * 0.45));
-      skills['Topological Sort'].mastery = Math.min(100, Math.round(coreProficiency * 0.48));
-    }
-
-    // Apply live recorded submissions from this session and SubmissionStore
-    submissions.forEach((sub) => {
-      const topic = classifyProblemTopic(sub.problemSlug || sub.problemId);
+    // Apply live recorded submissions chronologically (oldest first) so mastery & counts stay 100% consistent
+    const chronological = [...submissions].sort((a, b) => new Date(a.createdAt || a.submittedAt || 0) - new Date(b.createdAt || b.submittedAt || 0));
+    chronological.forEach((sub) => {
+      const slug = sub.problemSlug || sub.problemId;
+      const topic = classifyProblemTopic(slug, sub.problemTitle, sub.category);
       if (skills[topic]) {
         skills[topic].totalAttempts += 1;
         if (sub.verdict === 'ACCEPTED') {
-          skills[topic].solves += 1;
+          skills[topic].solvedSlugs.add(slug);
+          skills[topic].solves = skills[topic].solvedSlugs.size;
           const indepScore = typeof sub.independenceScore === 'number' ? sub.independenceScore : 100;
           if (indepScore >= 80) {
             skills[topic].independentSolves += 1;
           }
           const problemScore = 100;
           const currentMastery = skills[topic].mastery;
-          // Apply Moving Average formula
           const newMastery = alpha * (problemScore * (indepScore / 100)) + (1 - alpha) * currentMastery;
           skills[topic].mastery = Math.min(100, Math.max(0, Math.round(newMastery)));
         }
@@ -164,16 +126,16 @@ export default function DashboardView({
     String(label).replace(/^[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/gu, '').trim();
 
   const profile = userRankData || {
-    fullName: user?.fullName || 'Saanvi Gupta',
-    username: user?.username || 'saanvi_gupta',
-    avatar: user?.avatar || 'https://api.dicebear.com/7.x/lorelei/svg?seed=SaanviGupta',
-    score: 2840,
-    problemsSolved: 48,
-    independenceRate: 96.2,
-    streakDays: 14,
-    badge: 'Grandmaster',
-    tier: 'DIAMOND',
-    percentile: 'Top 1%'
+    fullName: user?.fullName || 'Guest Developer',
+    username: user?.username || 'guest',
+    avatar: user?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user?.fullName || 'Guest')}`,
+    score: 0,
+    problemsSolved: 0,
+    independenceRate: 100,
+    streakDays: 0,
+    badge: 'Novice Solver',
+    tier: 'BRONZE',
+    percentile: 'Unranked'
   };
 
   return (
@@ -246,11 +208,11 @@ export default function DashboardView({
                   border: '1px solid rgba(99, 102, 241, 0.25)'
                 }}
               >
-                {stripBadgeEmoji(profile.badge) || 'Grandmaster'}
+                {stripBadgeEmoji(profile.badge) || 'Novice Solver'}
               </span>
             </div>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
-              @{profile.username} • <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>{profile.tier} TIER</span> • Ranked #{profile.rank || 1} ({profile.percentile || 'Top 1%'})
+              @{profile.username} • <span style={{ color: 'var(--accent-color)', fontWeight: 600 }}>{profile.tier} TIER</span>{profile.score > 0 ? ` • Ranked #${profile.rank || 1} (${profile.percentile || 'Unranked'})` : ' • Unranked (Solve a problem to rank)'}
             </div>
           </div>
         </div>
@@ -450,13 +412,15 @@ export default function DashboardView({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {CANONICAL_TOPICS.map((topic) => {
-              const skill = topicSkills[topic] || { mastery: 0 };
+            {[...CANONICAL_TOPICS]
+              .sort((a, b) => (topicSkills[b]?.mastery || 0) - (topicSkills[a]?.mastery || 0) || (topicSkills[b]?.totalAttempts || 0) - (topicSkills[a]?.totalAttempts || 0))
+              .map((topic) => {
+              const skill = topicSkills[topic] || { mastery: 0, solves: 0, totalAttempts: 0 };
               const isSelected = selectedTopic === topic;
               return (
                 <div
                   key={topic}
-                  onClick={() => setSelectedTopic(topic)}
+                  onClick={() => setSelectedTopic((prev) => (prev === topic ? null : topic))}
                   style={{
                     padding: '8px 12px',
                     backgroundColor: isSelected ? 'var(--accent-light)' : 'var(--bg-tertiary)',
@@ -471,9 +435,14 @@ export default function DashboardView({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.78rem' }}>
                     <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{topic}</span>
-                    <strong style={{ color: skill.mastery >= 75 ? '#10b981' : skill.mastery >= 50 ? 'var(--accent-color)' : '#f59e0b' }}>
-                      {skill.mastery}%
-                    </strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                        {skill.solves} solved{skill.totalAttempts > 0 ? ` • ${skill.totalAttempts} tries` : ''}
+                      </span>
+                      <strong style={{ color: skill.mastery >= 75 ? '#10b981' : skill.mastery >= 50 ? 'var(--accent-color)' : '#f59e0b' }}>
+                        {skill.mastery}%
+                      </strong>
+                    </div>
                   </div>
                   <div
                     style={{
@@ -516,101 +485,154 @@ export default function DashboardView({
           gap: '14px'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
           <div>
             <h3 style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
               Recent Problem Submissions
             </h3>
             <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-              Evaluated against full test suites on AURA sandbox judge
+              Click any submission to view exact code, test results, and what went wrong
             </span>
           </div>
-          <button
-            onClick={fetchDashboardData}
-            style={{
-              padding: '4px 10px',
-              backgroundColor: 'var(--bg-tertiary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: '6px',
-              fontSize: '0.74rem',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer'
-            }}
-          >
-            Refresh
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {selectedTopic && (
+              <button
+                onClick={() => setSelectedTopic(null)}
+                style={{
+                  padding: '4px 10px',
+                  backgroundColor: 'var(--accent-light)',
+                  border: '1px solid var(--accent-color)',
+                  borderRadius: '6px',
+                  fontSize: '0.74rem',
+                  color: 'var(--accent-color)',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Topic: {selectedTopic} ✕
+              </button>
+            )}
+            <button
+              onClick={fetchDashboardData}
+              style={{
+                padding: '4px 10px',
+                backgroundColor: 'var(--bg-tertiary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '6px',
+                fontSize: '0.74rem',
+                color: 'var(--text-secondary)',
+                cursor: 'pointer'
+              }}
+            >
+              Refresh
+            </button>
+          </div>
         </div>
 
-        {submissions.length === 0 ? (
-          <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            No submissions recorded yet. Click "Continue Practice" to solve your first challenge!
-          </div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8rem' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
-                  <th style={{ padding: '10px 12px' }}>Problem</th>
-                  <th style={{ padding: '10px 12px' }}>Verdict</th>
-                  <th style={{ padding: '10px 12px' }}>Language</th>
-                  <th style={{ padding: '10px 12px' }}>Independence</th>
-                  <th style={{ padding: '10px 12px' }}>Runtime</th>
-                  <th style={{ padding: '10px 12px' }}>Memory</th>
-                  <th style={{ padding: '10px 12px' }}>Submitted At</th>
-                </tr>
-              </thead>
-              <tbody>
-                {submissions.slice(0, 10).map((sub) => (
-                  <tr
-                    key={sub.submissionId}
-                    style={{
-                      borderBottom: '1px solid var(--border-color)',
-                      transition: 'background-color 0.1s ease'
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
-                  >
-                    <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {sub.problemSlug || sub.problemId}
-                    </td>
-                    <td style={{ padding: '10px 12px' }}>
-                      <StatusBadge status={sub.verdict} />
-                    </td>
-                    <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>
-                      {sub.language || 'JAVA'}
-                    </td>
-                    <td style={{ padding: '10px 12px' }}>
-                      <span
-                        style={{
-                          padding: '2px 6px',
-                          borderRadius: '4px',
-                          backgroundColor:
-                            (sub.independenceScore || 100) >= 80
-                              ? 'rgba(16, 185, 129, 0.15)'
-                              : 'rgba(245, 158, 11, 0.15)',
-                          color: (sub.independenceScore || 100) >= 80 ? '#10b981' : '#f59e0b',
-                          fontWeight: 700,
-                          fontSize: '0.74rem'
-                        }}
-                      >
-                        {typeof sub.independenceScore === 'number' ? `${sub.independenceScore}%` : '100%'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>
-                      {sub.runtime || sub.executionTimeMs || 0} ms
-                    </td>
-                    <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>
-                      {Math.round((sub.memory || sub.memoryUsedKb || 0) / 1024)} MB
-                    </td>
-                    <td style={{ padding: '10px 12px', color: 'var(--text-muted)' }}>
-                      {sub.createdAt ? new Date(sub.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
-                    </td>
+        {(() => {
+          const displayedSubmissions = selectedTopic
+            ? submissions.filter((s) => classifyProblemTopic(s.problemSlug || s.problemId, s.problemTitle, s.category) === selectedTopic)
+            : submissions;
+
+          if (displayedSubmissions.length === 0) {
+            return (
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                {selectedTopic
+                  ? `No submissions recorded under "${selectedTopic}" yet.`
+                  : 'No submissions recorded yet. Click "Continue Practice" to solve your first challenge!'}
+              </div>
+            );
+          }
+
+          return (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8rem' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
+                    <th style={{ padding: '10px 12px' }}>Problem</th>
+                    <th style={{ padding: '10px 12px' }}>Verdict</th>
+                    <th style={{ padding: '10px 12px' }}>Test Cases / Issue</th>
+                    <th style={{ padding: '10px 12px' }}>Language</th>
+                    <th style={{ padding: '10px 12px' }}>Independence</th>
+                    <th style={{ padding: '10px 12px' }}>Submitted At</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {displayedSubmissions.slice(0, 25).map((sub) => {
+                    const passed = sub.passedCount ?? sub.testsPassed ?? 0;
+                    const total = sub.totalTestCases ?? sub.totalTests ?? 0;
+                    const issueSummary = sub.verdict === 'ACCEPTED'
+                      ? `${passed}/${total} passed`
+                      : sub.firstFailedCase
+                        ? `${passed}/${total} • Failed Case #${sub.firstFailedCase.testCaseIndex}`
+                        : sub.compilerOutput
+                          ? 'Compilation / Runtime Error'
+                          : `${passed}/${total} passed`;
+
+                    return (
+                      <tr
+                        key={sub.submissionId}
+                        onClick={() => {
+                          if (onInspectSubmission) {
+                            onInspectSubmission(sub.problemSlug || sub.problemId, sub.submissionId);
+                          } else {
+                            onNavigateToWorkspace();
+                          }
+                        }}
+                        style={{
+                          borderBottom: '1px solid var(--border-color)',
+                          transition: 'background-color 0.1s ease',
+                          cursor: 'pointer'
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)')}
+                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      >
+                        <td style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {sub.problemTitle || sub.problemSlug || sub.problemId}
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <StatusBadge verdict={sub.verdict} />
+                        </td>
+                        <td style={{ padding: '10px 12px', color: sub.verdict === 'ACCEPTED' ? '#10b981' : 'var(--text-secondary)', fontSize: '0.76rem' }}>
+                          {issueSummary}
+                        </td>
+                        <td style={{ padding: '10px 12px', color: 'var(--text-secondary)' }}>
+                          {sub.language || 'JAVA'}
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span
+                            style={{
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              backgroundColor:
+                                (sub.independenceScore || 100) >= 80
+                                  ? 'rgba(16, 185, 129, 0.15)'
+                                  : 'rgba(245, 158, 11, 0.15)',
+                              color: (sub.independenceScore || 100) >= 80 ? '#10b981' : '#f59e0b',
+                              fontWeight: 700,
+                              fontSize: '0.74rem'
+                            }}
+                          >
+                            {typeof sub.independenceScore === 'number' ? `${sub.independenceScore}%` : '100%'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px', color: 'var(--text-muted)' }}>
+                          {sub.createdAt ? new Date(sub.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                        </td>
+                        <td style={{ padding: '10px 12px', textAlign: 'right' }}>
+                          <span style={{ color: 'var(--accent-color)', fontWeight: 600, fontSize: '0.75rem' }}>
+                            Inspect →
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

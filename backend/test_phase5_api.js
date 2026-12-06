@@ -42,6 +42,20 @@ async function runPhase5Tests() {
   const totalTests = 8;
 
   try {
+    // Register a real test user so leaderboard has an active participant (no fake seeded demo scores)
+    const regUser = await request({
+      hostname: '127.0.0.1',
+      port: TEST_PORT,
+      path: '/api/auth/register',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    }, {
+      fullName: 'Phase 5 Tester',
+      email: 'phase5_tester@aura.dev',
+      password: 'password123'
+    });
+    const testerId = regUser.body?.user?.userId || 'guest_user';
+
     // Test 1: Global Leaderboard
     console.log('[Test 1] GET /api/leaderboard (Global)');
     const res1 = await request({
@@ -51,7 +65,7 @@ async function runPhase5Tests() {
       method: 'GET'
     });
     if (res1.status === 200 && res1.body.success && Array.isArray(res1.body.leaderboard) && res1.body.leaderboard.length > 0) {
-      console.log(`  ✅ Passed: Retrieved ${res1.body.leaderboard.length} ranked users. Top solver: ${res1.body.leaderboard[0].fullName} (${res1.body.leaderboard[0].score} pts)`);
+      console.log(`  ✅ Passed: Retrieved ${res1.body.leaderboard.length} real users. Top user: ${res1.body.leaderboard[0].fullName} (${res1.body.leaderboard[0].score} pts)`);
       passedTests++;
     } else {
       throw new Error(`Test 1 Failed: ${JSON.stringify(res1.body)}`);
@@ -68,7 +82,7 @@ async function runPhase5Tests() {
     const res2b = await request({
       hostname: '127.0.0.1',
       port: TEST_PORT,
-      path: '/api/leaderboard?type=friends',
+      path: `/api/leaderboard?type=friends&userId=${encodeURIComponent(testerId)}`,
       method: 'GET'
     });
     if (res2a.status === 200 && res2a.body.success && res2b.status === 200 && res2b.body.success) {
@@ -83,12 +97,12 @@ async function runPhase5Tests() {
     const res3 = await request({
       hostname: '127.0.0.1',
       port: TEST_PORT,
-      path: '/api/leaderboard/user/usr_saanvi',
+      path: `/api/leaderboard/user/${encodeURIComponent(testerId)}`,
       method: 'GET'
     });
     const userObj = res3.body.userRank || res3.body.user;
-    if (res3.status === 200 && res3.body.success && userObj && userObj.rank === 1) {
-      console.log(`  ✅ Passed: User Saanvi ranked #${userObj.rank} with score ${userObj.score} [${userObj.badge}]`);
+    if (res3.status === 200 && res3.body.success && userObj && userObj.score === 0 && userObj.problemsSolved === 0) {
+      console.log(`  ✅ Passed: Fresh user ${userObj.fullName} starts cleanly at score ${userObj.score}, solved ${userObj.problemsSolved} [${userObj.badge}]`);
       passedTests++;
     } else {
       throw new Error(`Test 3 Failed: ${JSON.stringify(res3.body)}`);

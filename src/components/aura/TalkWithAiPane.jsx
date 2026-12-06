@@ -247,6 +247,8 @@ export default function TalkWithAiPane({
   const [aiModelUsed, setAiModelUsed] = useState(null);
   const [copiedMsgId, setCopiedMsgId] = useState(null);
   const [aiTurnsCount, setAiTurnsCount] = useState(0);
+  const [penaltySyncKey, setPenaltySyncKey] = useState(0);
+  const [sessionHintPenalty, setSessionHintPenalty] = useState(0);
 
   const messagesEndRef = useRef(null);
   const abortControllerRef = useRef(null);
@@ -351,14 +353,8 @@ export default function TalkWithAiPane({
     abortControllerRef.current = abortController;
     setIsLoading(true);
 
-    // Track AI Turn count
-    setAiTurnsCount((prev) => {
-      const nextTurns = prev + 1;
-      if (typeof onAiTurnUsed === 'function') {
-        onAiTurnUsed(nextTurns);
-      }
-      return nextTurns;
-    });
+    // Track conversational turn locally without penalizing Independence Score (only explicit hints deduct marks)
+    setAiTurnsCount((prev) => prev + 1);
 
     try {
       const res = await fetch('/api/aura/talk-ai/stream', {
@@ -408,10 +404,31 @@ export default function TalkWithAiPane({
             const dataStr = trimmed.replace('data:', '').trim();
             try {
               const parsed = JSON.parse(dataStr);
-              if (currentEvent === 'meta') {
+              if (currentEvent === 'penalty' && parsed.penalized) {
+                setSessionHintPenalty(parsed.totalPenaltyPoints || 0);
+                setPenaltySyncKey((k) => k + 1);
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === aiMessageId
+                      ? { ...m, penaltyApplied: parsed.pointsDeducted }
+                      : m
+                  )
+                );
+              } else if (currentEvent === 'meta') {
                 providerInfo = parsed;
                 if (parsed.modelUsed) {
                   setAiModelUsed(parsed.modelUsed);
+                }
+                if (parsed.aiHintPenalty?.penalized) {
+                  setSessionHintPenalty(parsed.aiHintPenalty.totalPenaltyPoints || 0);
+                  setPenaltySyncKey((k) => k + 1);
+                  setMessages((prev) =>
+                    prev.map((m) =>
+                      m.id === aiMessageId
+                        ? { ...m, penaltyApplied: parsed.aiHintPenalty.pointsDeducted }
+                        : m
+                    )
+                  );
                 }
               } else if (currentEvent === 'token' && parsed.text) {
                 streamText += parsed.text;
@@ -431,7 +448,8 @@ export default function TalkWithAiPane({
                           ...m,
                           text: streamText,
                           isStreaming: false,
-                          modelUsed: parsed.modelUsed || providerInfo?.modelUsed
+                          modelUsed: parsed.modelUsed || providerInfo?.modelUsed,
+                          penaltyApplied: m.penaltyApplied || (parsed.aiHintPenalty?.penalized ? parsed.aiHintPenalty.pointsDeducted : undefined)
                         }
                       : m
                   )
@@ -730,32 +748,50 @@ export default function TalkWithAiPane({
               </span>
             </div>
 
-            <button
-              onClick={() =>
-                setMessages([
-                  {
-                    id: 'welcome_reset',
-                    sender: 'ai',
-                    text: 'Conversation cleared! Ask me anything regarding your solution or problem approach.',
-                    timestamp: new Date().toISOString()
-                  }
-                ])
-              }
-              title="Clear Conversation"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-muted)',
-                fontSize: '0.72rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                padding: '2px 6px',
-                borderRadius: '4px',
-                flexShrink: 0
-              }}
-            >
-              Clear
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {sessionHintPenalty > 0 && (
+                <span
+                  title="Total Hint + AI Hint Penalty deducted from Independence Score"
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    padding: '2px 7px',
+                    borderRadius: '10px',
+                    backgroundColor: 'var(--badge-error-bg)',
+                    border: '1px solid var(--badge-error-border)',
+                    color: 'var(--badge-error-text)'
+                  }}
+                >
+                  Penalty: -{sessionHintPenalty} pts
+                </span>
+              )}
+              <button
+                onClick={() =>
+                  setMessages([
+                    {
+                      id: 'welcome_reset',
+                      sender: 'ai',
+                      text: 'Conversation cleared! Ask me anything regarding your solution or problem approach.',
+                      timestamp: new Date().toISOString()
+                    }
+                  ])
+                }
+                title="Clear Conversation"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-muted)',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  flexShrink: 0
+                }}
+              >
+                Clear
+              </button>
+            </div>
           </div>
         </div>
 
@@ -814,6 +850,19 @@ export default function TalkWithAiPane({
                       <span style={{ fontWeight: 700, color: isUser ? 'var(--accent-color)' : 'var(--text-primary)' }}>
                         {isUser ? 'You' : 'AURA Socratic AI'}
                       </span>
+                      {!isUser && msg.penaltyApplied > 0 && (
+                        <span style={{
+                          fontSize: '0.64rem',
+                          padding: '1px 6px',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--badge-error-bg)',
+                          border: '1px solid var(--badge-error-border)',
+                          color: 'var(--badge-error-text)',
+                          fontWeight: 700
+                        }}>
+                          Hint Penalty -{msg.penaltyApplied} pts
+                        </span>
+                      )}
                       <span style={{ color: 'var(--text-muted)' }}>
                         {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
@@ -1091,6 +1140,12 @@ export default function TalkWithAiPane({
           problemSlug={problemSlug}
           language={language}
           code={code}
+          errorMessage={currentError}
+          userId={currentUserId}
+          penaltySyncKey={penaltySyncKey}
+          onHintUnlocked={(d) => {
+            if (typeof d?.totalPenaltyPoints === 'number') setSessionHintPenalty(d.totalPenaltyPoints);
+          }}
         />
       </div>
 
@@ -1111,6 +1166,10 @@ export default function TalkWithAiPane({
           language={language}
           code={code}
           executionState={executionState}
+          onPenaltyApplied={(p) => {
+            if (typeof p?.totalPenaltyPoints === 'number') setSessionHintPenalty(p.totalPenaltyPoints);
+            setPenaltySyncKey((k) => k + 1);
+          }}
         />
       </div>
     </div>

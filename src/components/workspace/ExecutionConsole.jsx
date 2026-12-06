@@ -75,7 +75,9 @@ export default function ExecutionConsole({
   const [selectedCaseIdx, setSelectedCaseIdx] = useState(0);
 
   useEffect(() => {
-    setSelectedCaseIdx(0);
+    const sampleList = executionState?.sampleCaseResults || executionState?.testCaseResults || [];
+    const firstFailIdx = sampleList.findIndex(tc => !tc.passed);
+    setSelectedCaseIdx(firstFailIdx !== -1 ? firstFailIdx : 0);
   }, [executionState]);
 
   const {
@@ -92,6 +94,9 @@ export default function ExecutionConsole({
     testsPassed: fallbackPassed,
     submittedAt,
     testCaseResults = [],
+    sampleCaseResults = [],
+    testCaseStatuses = [],
+    firstFailedCase = null,
     compilerOutput,
     message,
     independenceScore,
@@ -106,7 +111,8 @@ export default function ExecutionConsole({
 
   const isCompilationError = verdict === 'COMPILATION_ERROR';
   const isSubmission = type === 'submit' || !!submissionId;
-  const activeCase = testCaseResults[selectedCaseIdx] || testCaseResults[0];
+  const displayCaseList = isSubmission ? sampleCaseResults : testCaseResults;
+  const activeCase = displayCaseList[selectedCaseIdx] || displayCaseList[0];
   const isLoading = isRunning || isSubmitting;
 
   const headerVerdict = getHeaderVerdict(verdict, isSubmission);
@@ -140,6 +146,99 @@ export default function ExecutionConsole({
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
     overflowX: 'auto'
+  };
+
+  const renderTestCaseDetail = (tc, headingText) => {
+    if (!tc) return null;
+    return (
+      <div style={{
+        backgroundColor: 'var(--bg-primary)',
+        border: '1px solid var(--border-color)',
+        borderRadius: '6px',
+        padding: '10px 12px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+        minWidth: 0
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+              {headingText}
+            </span>
+            <span style={{
+              fontSize: '0.68rem',
+              fontWeight: 700,
+              padding: '2px 6px',
+              borderRadius: '4px',
+              backgroundColor: tc.passed ? 'var(--badge-success-bg)' : 'var(--badge-error-bg)',
+              color: tc.passed ? 'var(--badge-success-text)' : 'var(--badge-error-text)',
+              border: `1px solid ${tc.passed ? 'var(--badge-success-border)' : 'var(--badge-error-border)'}`
+            }}>
+              {tc.passed ? 'Passed' : 'Failed'}
+            </span>
+          </div>
+
+          {(tc.executionTimeMs !== undefined || (tc.memoryUsedKb !== undefined && tc.memoryUsedKb > 0)) && (
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+              {tc.executionTimeMs !== undefined && `${tc.executionTimeMs} ms`}
+              {tc.executionTimeMs !== undefined && tc.memoryUsedKb !== undefined && tc.memoryUsedKb > 0 && ' | '}
+              {tc.memoryUsedKb !== undefined && tc.memoryUsedKb > 0 && formatMemory(tc.memoryUsedKb)}
+            </span>
+          )}
+        </div>
+
+        <div style={{ minWidth: 0 }}>
+          <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+            Input
+          </span>
+          <pre style={preBlockStyle}>
+            {tc.input || '<empty>'}
+          </pre>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', minWidth: 0 }}>
+          <div style={{ minWidth: 0 }}>
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+              Expected Output
+            </span>
+            <pre style={preBlockStyle}>
+              {tc.expectedOutput}
+            </pre>
+          </div>
+
+          <div style={{ minWidth: 0 }}>
+            <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+              Actual Output
+            </span>
+            <pre style={{
+              ...preBlockStyle,
+              border: `1px solid ${tc.passed ? 'var(--border-color)' : 'var(--badge-error-border)'}`,
+              color: tc.passed ? 'var(--text-primary)' : 'var(--badge-error-text)'
+            }}>
+              {tc.actualOutput || '<empty>'}
+            </pre>
+          </div>
+        </div>
+
+        {tc.stderr && tc.stderr.trim().length > 0 && (
+          <div style={{ minWidth: 0 }}>
+            <span style={{ fontSize: '0.74rem', color: 'var(--badge-error-text)', display: 'block', marginBottom: '3px' }}>
+              Diagnostic Output
+            </span>
+            <pre style={{
+              ...preBlockStyle,
+              backgroundColor: 'var(--badge-error-bg)',
+              border: '1px solid var(--badge-error-border)',
+              color: 'var(--badge-error-text)',
+              fontSize: '0.75rem'
+            }}>
+              {tc.stderr}
+            </pre>
+          </div>
+        )}
+      </div>
+    );
   };
 
   const renderDiagnosticSection = () => {
@@ -303,37 +402,84 @@ export default function ExecutionConsole({
         {/* SUBMISSION RESULT VIEW */}
         {!isLoading && executionState && isSubmission && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: 0 }}>
-            {/* Compact Submission Summary */}
+            {/* LeetCode-Style Submission Summary + Per-Case Status Pills */}
             <div style={{
               display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '8px 16px',
-              padding: '8px 12px',
+              flexDirection: 'column',
+              gap: '8px',
+              padding: '10px 12px',
               backgroundColor: 'var(--bg-primary)',
               borderRadius: '6px',
               border: '1px solid var(--border-color)',
               fontSize: '0.78rem'
             }}>
-              <div>
-                <span style={{ color: 'var(--text-secondary)' }}>Test Cases: </span>
-                <strong style={{
-                  color: passedCount === totalTestCases && totalTestCases > 0
-                    ? 'var(--badge-success-text)'
-                    : 'var(--badge-error-text)'
-                }}>
-                  {passedCount}/{totalTestCases}
-                </strong>
-              </div>
-              <div>
-                <span style={{ color: 'var(--text-secondary)' }}>Submission ID: </span>
-                <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{submissionId || 'N/A'}</strong>
-              </div>
-              {submittedAt && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '8px 16px'
+              }}>
                 <div>
-                  <span style={{ color: 'var(--text-secondary)' }}>Submitted: </span>
-                  <strong style={{ color: 'var(--text-primary)' }}>{new Date(submittedAt).toLocaleTimeString()}</strong>
+                  <span style={{ color: 'var(--text-secondary)' }}>Testcases Passed: </span>
+                  <strong style={{
+                    color: passedCount === totalTestCases && totalTestCases > 0
+                      ? 'var(--badge-success-text)'
+                      : 'var(--badge-error-text)'
+                  }}>
+                    {passedCount} / {totalTestCases}
+                  </strong>
+                </div>
+                <div>
+                  <span style={{ color: 'var(--text-secondary)' }}>Submission ID: </span>
+                  <strong style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{submissionId || 'N/A'}</strong>
+                </div>
+                {submittedAt && (
+                  <div>
+                    <span style={{ color: 'var(--text-secondary)' }}>Submitted: </span>
+                    <strong style={{ color: 'var(--text-primary)' }}>{new Date(submittedAt).toLocaleTimeString()}</strong>
+                  </div>
+                )}
+              </div>
+
+              {/* Pass/Fail Status Bar across evaluated suite */}
+              {totalTestCases > 0 && (
+                <div style={{ height: '5px', width: '100%', backgroundColor: 'var(--bg-tertiary)', borderRadius: '3px', overflow: 'hidden' }}>
+                  <div style={{
+                    height: '100%',
+                    width: `${Math.round((passedCount / totalTestCases) * 100)}%`,
+                    backgroundColor: passedCount === totalTestCases ? '#10b981' : '#ef4444',
+                    transition: 'width 0.25s ease'
+                  }} />
+                </div>
+              )}
+
+              {/* Compact pass/fail chips showing WHICH case numbers cleared vs failed (without dumping all hidden inputs) */}
+              {testCaseStatuses.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginRight: '2px' }}>Suite Status:</span>
+                  {testCaseStatuses.slice(0, 20).map((st, idx) => (
+                    <span
+                      key={st.testCaseIndex || idx + 1}
+                      title={`Test Case ${st.testCaseIndex || idx + 1} (${st.isSample ? 'Sample' : 'Hidden'}): ${st.passed ? 'Passed' : 'Failed'}`}
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        padding: '2px 7px',
+                        borderRadius: '4px',
+                        backgroundColor: st.passed ? 'var(--badge-success-bg)' : 'var(--badge-error-bg)',
+                        color: st.passed ? 'var(--badge-success-text)' : 'var(--badge-error-text)',
+                        border: `1px solid ${st.passed ? 'var(--badge-success-border)' : 'var(--badge-error-border)'}`
+                      }}
+                    >
+                      Case {st.testCaseIndex || idx + 1} {st.passed ? '✓' : '✗'}
+                    </span>
+                  ))}
+                  {testCaseStatuses.length > 20 && (
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                      +{testCaseStatuses.length - 20} more
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -353,6 +499,40 @@ export default function ExecutionConsole({
             )}
 
             {renderDiagnosticSection()}
+
+            {/* LeetCode-style First Failed Case Card (shown when a hidden case failed, or highlights failed sample case) */}
+            {!(isCompilationError && hasDiagnosticOutput) && firstFailedCase && !firstFailedCase.isSample && (
+              renderTestCaseDetail(
+                firstFailedCase,
+                `First Failed Test Case (#${firstFailedCase.testCaseIndex} • Hidden Case)`
+              )
+            )}
+
+            {/* Sample Test Cases Breakdown (click any sample case to see if passed or failed) */}
+            {!(isCompilationError && hasDiagnosticOutput) && sampleCaseResults.length > 0 && (() => {
+              const samplePassed = sampleCaseResults.filter(tc => tc.passed).length;
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Sample Test Cases ({samplePassed}/{sampleCaseResults.length} passed)
+                    </span>
+                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                      Hidden cases stay private (first failure shown if any)
+                    </span>
+                  </div>
+                  <TestCaseResultBadges
+                    results={sampleCaseResults}
+                    selectedIndex={selectedCaseIdx}
+                    onSelect={setSelectedCaseIdx}
+                  />
+                  {activeCase && renderTestCaseDetail(
+                    activeCase,
+                    `Sample Test Case ${activeCase.testCaseIndex || selectedCaseIdx + 1}`
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Independence Score I(S) */}
             {independenceScore !== undefined && (() => {
@@ -449,85 +629,9 @@ export default function ExecutionConsole({
                   onSelect={setSelectedCaseIdx}
                 />
 
-                {activeCase && (
-                  <div style={{
-                    backgroundColor: 'var(--bg-primary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '6px',
-                    padding: '10px 12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                    minWidth: 0
-                  }}>
-                    {/* Test Case Header */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                      <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                        Test Case {activeCase.testCaseIndex || selectedCaseIdx + 1}
-                      </span>
-
-                      {(activeCase.executionTimeMs !== undefined || (activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0)) && (
-                        <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
-                          {activeCase.executionTimeMs !== undefined && `${activeCase.executionTimeMs} ms`}
-                          {activeCase.executionTimeMs !== undefined && activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0 && ' | '}
-                          {activeCase.memoryUsedKb !== undefined && activeCase.memoryUsedKb > 0 && formatMemory(activeCase.memoryUsedKb)}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Input */}
-                    <div style={{ minWidth: 0 }}>
-                      <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
-                        Input
-                      </span>
-                      <pre style={preBlockStyle}>
-                        {activeCase.input || '<empty>'}
-                      </pre>
-                    </div>
-
-                    {/* Expected Output vs Actual Output */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', minWidth: 0 }}>
-                      <div style={{ minWidth: 0 }}>
-                        <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
-                          Expected Output
-                        </span>
-                        <pre style={preBlockStyle}>
-                          {activeCase.expectedOutput}
-                        </pre>
-                      </div>
-
-                      <div style={{ minWidth: 0 }}>
-                        <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
-                          Actual Output
-                        </span>
-                        <pre style={{
-                          ...preBlockStyle,
-                          border: `1px solid ${activeCase.passed ? 'var(--border-color)' : 'var(--badge-error-border)'}`,
-                          color: activeCase.passed ? 'var(--text-primary)' : 'var(--badge-error-text)'
-                        }}>
-                          {activeCase.actualOutput || '<empty>'}
-                        </pre>
-                      </div>
-                    </div>
-
-                    {/* Standard Error (stderr) */}
-                    {activeCase.stderr && activeCase.stderr.trim().length > 0 && (
-                      <div style={{ minWidth: 0 }}>
-                        <span style={{ fontSize: '0.74rem', color: 'var(--badge-error-text)', display: 'block', marginBottom: '3px' }}>
-                          Diagnostic Output
-                        </span>
-                        <pre style={{
-                          ...preBlockStyle,
-                          backgroundColor: 'var(--badge-error-bg)',
-                          border: '1px solid var(--badge-error-border)',
-                          color: 'var(--badge-error-text)',
-                          fontSize: '0.75rem'
-                        }}>
-                          {activeCase.stderr}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
+                {activeCase && renderTestCaseDetail(
+                  activeCase,
+                  `Test Case ${activeCase.testCaseIndex || selectedCaseIdx + 1}`
                 )}
               </>
             )}

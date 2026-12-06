@@ -52,22 +52,29 @@ function generateStarterTemplates(problem) {
 
 class ProblemStore {
   constructor() {
-    this.problems = loadDataset();
+    this.problems = loadDataset().map((p, idx) => ({
+      ...p,
+      questionNumber: p.questionNumber || (idx + 1)
+    }));
   }
 
   /**
    * Reload dataset from disk
    */
   reload() {
-    this.problems = loadDataset();
+    this.problems = loadDataset().map((p, idx) => ({
+      ...p,
+      questionNumber: p.questionNumber || (idx + 1)
+    }));
   }
 
   /**
    * Get all problems metadata (summaries for list view)
    */
   getAllProblems() {
-    return this.problems.map(p => ({
+    return this.problems.map((p, idx) => ({
       id: p.id,
+      questionNumber: p.questionNumber || (idx + 1),
       title: p.title,
       slug: p.slug,
       difficulty: p.difficulty,
@@ -76,17 +83,21 @@ class ProblemStore {
   }
 
   /**
-   * Get problem details by slug (includes sample test cases & starter templates)
-   * @param {string} slug 
+   * Get problem details by slug, id, or questionNumber
+   * @param {string|number} slug 
    */
   getProblemBySlug(slug) {
-    const problem = this.problems.find(p => p.slug === slug || p.id === slug);
+    const cleanNum = String(slug || '').replace(/^#/, '');
+    const problem = this.problems.find(
+      p => p.slug === slug || p.id === slug || (/^\d+$/.test(cleanNum) && String(p.questionNumber) === cleanNum)
+    );
     if (!problem) return null;
 
     const templates = generateStarterTemplates(problem);
 
     return {
       id: problem.id,
+      questionNumber: problem.questionNumber,
       title: problem.title,
       slug: problem.slug,
       difficulty: problem.difficulty,

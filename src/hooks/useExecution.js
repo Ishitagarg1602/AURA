@@ -77,15 +77,18 @@ export function useExecution() {
     setExecutionError(null);
 
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (options.token) {
+        headers.Authorization = `Bearer ${options.token}`;
+      }
       const res = await fetch('/api/submit', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers,
         body: JSON.stringify({
           problemSlug,
           language,
           code,
+          userId: options.userId || 'guest_user',
           aiTurnsUsed: options.aiTurnsUsed || 0,
           unresolvedCriticalAlerts: options.unresolvedCriticalAlerts || 0
         })

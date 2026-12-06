@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useAuth, DEMO_ACCOUNTS } from '../../hooks/useAuth';
+import { useAuth } from '../../hooks/useAuth';
 
 export default function UserProfileMenu({ onOpenAuthModal, isSocketConnected = false }) {
-  const { user, isAuthenticated, logout, switchDemoUser } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -175,72 +175,6 @@ export default function UserProfileMenu({ onOpenAuthModal, isSocketConnected = f
                 <span>●</span>
                 <span>{isSocketConnected ? 'Socket Live Presence' : 'Reconnecting...'}</span>
               </div>
-            </div>
-          </div>
-
-          {/* Quick Demo Switcher Section */}
-          <div style={{ marginBottom: '10px' }}>
-            <span
-              style={{
-                display: 'block',
-                fontSize: '0.7rem',
-                fontWeight: 600,
-                color: 'var(--text-muted)',
-                textTransform: 'uppercase',
-                marginBottom: '6px',
-                letterSpacing: '0.5px'
-              }}
-            >
-              Switch Account (Demo Testing)
-            </span>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              {DEMO_ACCOUNTS.map((acc) => {
-                const isCurrent = acc.userId === user.userId;
-                return (
-                  <button
-                    key={acc.userId}
-                    onClick={() => {
-                      if (!isCurrent) {
-                        switchDemoUser(acc);
-                        setIsOpen(false);
-                      }
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '6px 8px',
-                      borderRadius: '6px',
-                      border: isCurrent ? '1px solid var(--accent-color)' : '1px solid transparent',
-                      backgroundColor: isCurrent ? 'var(--accent-light)' : 'transparent',
-                      cursor: isCurrent ? 'default' : 'pointer',
-                      textAlign: 'left'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <img
-                        src={acc.avatar}
-                        alt={acc.fullName}
-                        style={{ width: '20px', height: '20px', borderRadius: '50%' }}
-                      />
-                      <span
-                        style={{
-                          fontSize: '0.8rem',
-                          fontWeight: isCurrent ? 700 : 500,
-                          color: isCurrent ? 'var(--accent-color)' : 'var(--text-primary)'
-                        }}
-                      >
-                        {acc.fullName}
-                      </span>
-                    </div>
-                    {isCurrent && (
-                      <span style={{ fontSize: '0.7rem', color: 'var(--accent-color)', fontWeight: 700 }}>
-                        Active
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
             </div>
           </div>
 

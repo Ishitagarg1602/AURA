@@ -5,107 +5,125 @@ const DEFAULT_TIERS = [
   { tier: 2, name: 'Data Structure / Pattern Selection', penalty: 10 },
   { tier: 3, name: 'Algorithmic Blueprint & Edge Cases', penalty: 15 },
   { tier: 4, name: 'Complexity Optimization & Bottleneck', penalty: 20 },
-  { tier: 5, name: 'Pseudocode Skeleton', penalty: 25 }
+  { tier: 5, name: 'Pseudocode Skeleton & Final Fix', penalty: 25 }
 ];
 
 export default function HintLadder({
   problemSlug,
   language = 'JAVA',
   code = '',
+  errorMessage = '',
+  userId = 'guest_user',
+  penaltySyncKey = 0,
   onHintUnlocked = () => {}
 }) {
   const [hintState, setHintState] = useState(null);
+  const [adaptiveAnalysis, setAdaptiveAnalysis] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [refreshingTier, setRefreshingTier] = useState(null);
   const [error, setError] = useState(null);
-  const [confirmTier, setConfirmTier] = useState(null); // Tier object pending confirmation
+  const [confirmTier, setConfirmTier] = useState(null);
 
-  // Stated plan approach
   const [statedPlan, setStatedPlan] = useState('');
   const [isSavingPlan, setIsSavingPlan] = useState(false);
   const [planMessage, setPlanMessage] = useState(null);
-
-  // Expanded cards tracking
   const [expandedTiers, setExpandedTiers] = useState({});
 
-  // 1. Fetch Hint State from Backend
-  const fetchHintState = useCallback(async () => {
+  const fetchAdaptiveHintState = useCallback(async ({ showSpinner = false } = {}) => {
     if (!problemSlug) return;
     try {
-      setIsLoading(true);
+      if (showSpinner) setIsLoading(true);
       setError(null);
-      const res = await fetch(`/api/aura/hints/${encodeURIComponent(problemSlug)}`);
+      const res = await fetch('/api/aura/hints/adaptive-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: userId || 'guest_user',
+          problemSlug,
+          language,
+          code,
+          errorMessage,
+          statedPlan
+        })
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         setHintState(data);
-        setStatedPlan(data.statedPlan || '');
-        // Auto-expand all currently unlocked tiers
-        const newExpanded = {};
-        (data.hintsHistory || []).forEach((h) => {
-          newExpanded[h.tier] = true;
+        if (data.adaptiveAnalysis) setAdaptiveAnalysis(data.adaptiveAnalysis);
+        if (data.statedPlan && !statedPlan) setStatedPlan(data.statedPlan);
+        setExpandedTiers((prev) => {
+          const next = { ...prev };
+          (data.hintsHistory || []).forEach((h) => { next[h.tier] = true; });
+          return next;
         });
-        setExpandedTiers(newExpanded);
       } else {
-        throw new Error(data.error || 'Failed to fetch hint session state.');
+        throw new Error(data.error || 'Failed to fetch adaptive hint state.');
       }
     } catch (err) {
-      console.error('[HintLadder] Fetch state error:', err);
+      console.error('[HintLadder] Fetch adaptive state error:', err);
       setError(err.message);
     } finally {
       setIsLoading(false);
     }
-  }, [problemSlug]);
+  }, [problemSlug, language, code, errorMessage, userId]);
 
   useEffect(() => {
-    fetchHintState();
-  }, [fetchHintState]);
+    fetchAdaptiveHintState({ showSpinner: !hintState });
+  }, [problemSlug, userId, penaltySyncKey]);
 
-  // 2. Unlock Next Hint Request
-  const handleUnlockConfirm = async () => {
-    if (!confirmTier || isUnlocking) return;
-    const requestedTier = confirmTier.tier;
+  // Live re-evaluation when user edits code, language, or encounters a compiler error
+  useEffect(() => {
+    if (!problemSlug) return;
+    const timer = setTimeout(() => {
+      fetchAdaptiveHintState({ showSpinner: false });
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [code, language, errorMessage]);
+
+  const handleUnlockConfirm = async (tierOverride = null, isRefresh = false) => {
+    const targetTier = tierOverride || confirmTier?.tier;
+    if (!targetTier || isUnlocking) return;
 
     try {
       setIsUnlocking(true);
+      if (isRefresh) setRefreshingTier(targetTier);
       setError(null);
 
       const res = await fetch('/api/aura/hints/unlock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          userId: userId || 'guest_user',
           problemSlug,
-          requestedTier,
+          requestedTier: targetTier,
           language,
-          code
+          code,
+          errorMessage,
+          adaptive: true,
+          refresh: isRefresh
         })
       });
 
       const data = await res.json();
-
-      if (res.status === 409) {
-        // Sequential violation handled gracefully
-        setError(data.error || `Sequential violation: must unlock Tier ${data.expectedNextTier} first.`);
-        setConfirmTier(null);
-        return;
-      }
-
       if (!res.ok || !data.success) {
         throw new Error(data.error || data.message || 'Failed to unlock hint.');
       }
 
-      // Update state with newly unlocked hint
+      if (data.adaptiveAnalysis) setAdaptiveAnalysis(data.adaptiveAnalysis);
       if (data.state) {
         setHintState((prev) => ({
           ...prev,
           ...data.state,
+          unlockedTiers: data.unlockedTiers || prev?.unlockedTiers || [],
           tiers: prev?.tiers || DEFAULT_TIERS,
           nextTier: data.nextTier
         }));
       } else {
-        fetchHintState();
+        fetchAdaptiveHintState();
       }
 
-      setExpandedTiers((prev) => ({ ...prev, [requestedTier]: true }));
+      setExpandedTiers((prev) => ({ ...prev, [targetTier]: true }));
       setConfirmTier(null);
       onHintUnlocked(data);
     } catch (err) {
@@ -113,10 +131,10 @@ export default function HintLadder({
       setError(err.message);
     } finally {
       setIsUnlocking(false);
+      setRefreshingTier(null);
     }
   };
 
-  // 3. Save Stated Algorithmic Plan
   const handleSavePlan = async () => {
     if (!problemSlug || isSavingPlan) return;
     try {
@@ -126,14 +144,16 @@ export default function HintLadder({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          userId: userId || 'guest_user',
           problemSlug,
           statedPlan: statedPlan.trim()
         })
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setPlanMessage('Approach plan saved. Proactive AI will monitor your alignment.');
+        setPlanMessage('Approach plan saved. Adaptive hints & IIA will align to it.');
         setTimeout(() => setPlanMessage(null), 4000);
+        fetchAdaptiveHintState();
       } else {
         throw new Error(data.error || 'Failed to save approach plan.');
       }
@@ -150,8 +170,11 @@ export default function HintLadder({
   };
 
   const tiers = hintState?.tiers || DEFAULT_TIERS;
-  const currentTier = hintState?.currentTier || 0;
+  const unlockedList = hintState?.unlockedTiers || (hintState?.hintsHistory || []).map(h => h.tier);
+  const recommendedTierNum = adaptiveAnalysis?.recommendedTier || 1;
+  const recommendedTierObj = tiers.find(t => t.tier === recommendedTierNum) || tiers[0];
   const totalPenalty = hintState?.penaltyPoints || 0;
+  const aiHintPenalties = hintState?.aiHintPenalties || 0;
 
   return (
     <div
@@ -180,12 +203,13 @@ export default function HintLadder({
       >
         <div>
           <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-            Five-Tier Hint Ladder
+            Adaptive Hint Ladder
           </div>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-            {currentTier === 0
-              ? 'No hints unlocked yet'
-              : `${currentTier} of 5 Tiers Unlocked`}
+            {unlockedList.length === 0
+              ? `Recommended for your code: Tier ${recommendedTierNum}`
+              : `${unlockedList.length} of 5 Tiers Unlocked`}
+            {aiHintPenalties > 0 ? ` • Includes -${aiHintPenalties} pts AI Chat/Voice hints` : ''}
           </div>
         </div>
 
@@ -297,15 +321,62 @@ export default function HintLadder({
         </div>
       </div>
 
-      {/* Five Hint Cards List */}
+      {/* Live Adaptive Code Diagnosis Banner */}
+      {adaptiveAnalysis && (
+        <div
+          style={{
+            padding: '10px 12px',
+            borderRadius: 'var(--radius-md)',
+            backgroundColor: 'var(--accent-light)',
+            border: '1px solid var(--accent-color)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-color)' }}>
+              ⚡ Live Code Stage: {adaptiveAnalysis.stageLabel}
+            </span>
+            <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+              {adaptiveAnalysis.estimatedComplexity}
+              {adaptiveAnalysis.dataStructuresDetected?.length ? ` • ${adaptiveAnalysis.dataStructuresDetected.join(', ')}` : ''}
+            </span>
+          </div>
+          <div style={{ fontSize: '0.76rem', color: 'var(--text-primary)', lineHeight: 1.4 }}>
+            {adaptiveAnalysis.diagnosis}
+          </div>
+          {!unlockedList.includes(recommendedTierNum) && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setConfirmTier(recommendedTierObj)}
+                style={{
+                  marginTop: '2px',
+                  padding: '5px 11px',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  backgroundColor: 'var(--accent-color)',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 'var(--radius-sm)',
+                  cursor: 'pointer'
+                }}
+              >
+                Unlock Stuck-Point Hint (Tier {recommendedTierNum} • -{recommendedTierObj.penalty} pts)
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Five Adaptive Hint Cards List */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {tiers.map((tier) => {
-          const isUnlocked = tier.tier <= currentTier;
-          const isAvailable = tier.tier === currentTier + 1;
-          const isLocked = tier.tier > currentTier + 1;
-
-          // Find unlocked entry in history
           const hintEntry = (hintState?.hintsHistory || []).find((h) => h.tier === tier.tier);
+          const isUnlocked = Boolean(hintEntry) || unlockedList.includes(tier.tier);
+          const isRecommended = !isUnlocked && tier.tier === recommendedTierNum;
+          const isEarlierCovered = !isUnlocked && tier.tier < recommendedTierNum;
           const isExpanded = !!expandedTiers[tier.tier];
 
           return (
@@ -314,16 +385,16 @@ export default function HintLadder({
               style={{
                 backgroundColor: isUnlocked
                   ? 'var(--bg-secondary)'
-                  : isAvailable
+                  : isRecommended
                   ? 'var(--accent-light)'
                   : 'var(--bg-tertiary)',
                 borderRadius: 'var(--radius-md)',
                 border: isUnlocked
                   ? '1px solid var(--border-color)'
-                  : isAvailable
+                  : isRecommended
                   ? '1px solid var(--accent-color)'
                   : '1px solid var(--border-color)',
-                opacity: isLocked ? 0.7 : 1,
+                opacity: isEarlierCovered ? 0.85 : 1,
                 overflow: 'hidden',
                 transition: 'border-color 0.2s ease, box-shadow 0.2s ease'
               }}
@@ -341,7 +412,6 @@ export default function HintLadder({
                 onClick={() => isUnlocked && toggleExpand(tier.tier)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {/* Status Indicator Icon */}
                   <div
                     style={{
                       width: '24px',
@@ -354,19 +424,19 @@ export default function HintLadder({
                       fontWeight: 700,
                       backgroundColor: isUnlocked
                         ? 'var(--badge-success-bg)'
-                        : isAvailable
+                        : isRecommended
                         ? 'var(--accent-light)'
                         : 'var(--bg-secondary)',
                       border: `1px solid ${
                         isUnlocked
                           ? 'var(--badge-success-border)'
-                          : isAvailable
+                          : isRecommended
                           ? 'var(--accent-color)'
                           : 'var(--border-color)'
                       }`,
                       color: isUnlocked
                         ? 'var(--badge-success-text)'
-                        : isAvailable
+                        : isRecommended
                         ? 'var(--accent-color)'
                         : 'var(--text-muted)'
                     }}
@@ -375,8 +445,20 @@ export default function HintLadder({
                   </div>
 
                   <div>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      Tier {tier.tier}: {tier.name}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        Tier {tier.tier}: {tier.name}
+                      </span>
+                      {isRecommended && (
+                        <span style={{ fontSize: '0.65rem', padding: '1px 6px', borderRadius: '10px', backgroundColor: 'var(--accent-color)', color: '#fff', fontWeight: 700 }}>
+                          Recommended
+                        </span>
+                      )}
+                      {isEarlierCovered && (
+                        <span style={{ fontSize: '0.65rem', padding: '1px 6px', borderRadius: '10px', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-muted)', border: '1px solid var(--border-color)' }}>
+                          Covered in code
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
                       Penalty: <strong>-{tier.penalty} pts</strong>
@@ -384,9 +466,9 @@ export default function HintLadder({
                   </div>
                 </div>
 
-                {/* Right Action / Status Badge */}
+                {/* Right Action / Status Badge — Any tier can be unlocked directly */}
                 <div>
-                  {isUnlocked && (
+                  {isUnlocked ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span
                         style={{
@@ -404,9 +486,7 @@ export default function HintLadder({
                         {isExpanded ? '▲' : '▼'}
                       </span>
                     </div>
-                  )}
-
-                  {isAvailable && (
+                  ) : (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -417,9 +497,9 @@ export default function HintLadder({
                         padding: '5px 12px',
                         fontSize: '0.75rem',
                         fontWeight: 700,
-                        backgroundColor: 'var(--accent-color)',
-                        color: '#ffffff',
-                        border: 'none',
+                        backgroundColor: isRecommended ? 'var(--accent-color)' : 'var(--bg-secondary)',
+                        color: isRecommended ? '#ffffff' : 'var(--text-primary)',
+                        border: isRecommended ? 'none' : '1px solid var(--border-color)',
                         borderRadius: 'var(--radius-sm)',
                         cursor: 'pointer',
                         display: 'flex',
@@ -428,12 +508,6 @@ export default function HintLadder({
                     >
                       <span>Unlock (-{tier.penalty} pts)</span>
                     </button>
-                  )}
-
-                  {isLocked && (
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                      Locked • After Tier {tier.tier - 1}
-                    </span>
                   )}
                 </div>
               </div>
@@ -451,22 +525,42 @@ export default function HintLadder({
                   }}
                 >
                   <div style={{ whiteSpace: 'pre-wrap' }}>{hintEntry.hintText}</div>
-                  {hintEntry.unlockedAt && (
-                    <div
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      fontSize: '0.68rem',
+                      color: 'var(--text-muted)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '8px'
+                    }}
+                  >
+                    <span>
+                      {hintEntry.unlockedAt ? `Adapted at ${new Date(hintEntry.unlockedAt).toLocaleTimeString()}` : ''} •{' '}
+                      <span style={{ color: 'var(--badge-error-text)' }}>
+                        -{hintEntry.penaltyApplied || tier.penalty} pts
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleUnlockConfirm(tier.tier, true)}
+                      disabled={isUnlocking}
                       style={{
-                        marginTop: '8px',
-                        fontSize: '0.68rem',
-                        color: 'var(--text-muted)',
-                        display: 'flex',
-                        justifyContent: 'space-between'
+                        padding: '3px 9px',
+                        fontSize: '0.7rem',
+                        fontWeight: 600,
+                        backgroundColor: 'var(--bg-tertiary)',
+                        color: 'var(--accent-color)',
+                        border: '1px solid var(--border-color)',
+                        borderRadius: '4px',
+                        cursor: isUnlocking ? 'not-allowed' : 'pointer'
                       }}
                     >
-                      <span>Unlocked at {new Date(hintEntry.unlockedAt).toLocaleTimeString()}</span>
-                      <span style={{ color: 'var(--badge-error-text)' }}>
-                        Score penalty: -{hintEntry.penaltyApplied || tier.penalty} pts
-                      </span>
-                    </div>
-                  )}
+                      {refreshingTier === tier.tier ? 'Adapting...' : '↻ Re-adapt to Current Code (Free)'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -553,7 +647,7 @@ export default function HintLadder({
                 Cancel
               </button>
               <button
-                onClick={handleUnlockConfirm}
+                onClick={() => handleUnlockConfirm(null, false)}
                 disabled={isUnlocking}
                 style={{
                   padding: '7px 16px',

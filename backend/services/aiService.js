@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const problemStore = require('../models/ProblemStore');
 const { preprocessCompilerError } = require('./contextPreprocessor');
-const { detectSolutionRequest, isSimpleGreeting, isScreenOrCodeCheckRequest, buildSocraticSystemPrompt, enforceSocraticOutput, extractFirstName } = require('./socraticGuardrails');
+const { detectSolutionRequest, isSimpleGreeting, isScreenOrCodeCheckRequest, detectUserLanguage, buildSocraticSystemPrompt, enforceSocraticOutput, extractFirstName } = require('./socraticGuardrails');
 const auraCognitiveEngine = require('./auraCognitiveEngine');
 
 class AIService {
@@ -54,7 +54,8 @@ class AIService {
     screenImageBase64 = null,
     iiaSummary = null,
     progressSummary = null,
-    isCheckingWork = false
+    isCheckingWork = false,
+    preferredLanguage = 'auto'
   }) {
     const firstName = extractFirstName(userName);
     const cleanedErrorInfo = preprocessCompilerError(errorMessage, language, { userCode: code });
@@ -90,11 +91,13 @@ class AIService {
     if (checking && cleanedErrorInfo.hasError) {
       parts.push(`[Mapped Compiler/Runtime Error]:\n${cleanedErrorInfo.cleanedError}`);
     }
-    const isHindiTurn = /[\u0900-\u097F]/.test(userQuery || '') ||
-      /\b(haan|nahi|kya|kaise|kyu|kyunki|tum|tumhara|batao|samjhao|karo|karna|chahiye|theek|sahi|yaar|dekho|isme|acha|bilkul|arre|hoon|karun|mujhe|aaj|thak)\b/i.test(userQuery || '');
-    const langDirective = isHindiTurn
-      ? `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} spoke Hindi/Hinglish in this message. Reply in natural Hindi/Hinglish (Devanagari Hindi + English DSA terms).`
-      : `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} spoke ENGLISH in this message. Reply 100% in ENGLISH ONLY (no Hindi/Hinglish words).`;
+    const targetLang = detectUserLanguage(userQuery, preferredLanguage);
+    let langDirective = `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} chose ENGLISH. Reply 100% in ENGLISH ONLY (no Hindi/Hinglish words).`;
+    if (targetLang === 'hindi') {
+      langDirective = `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} spoke HINDI. Reply in natural Hindi (Devanagari script हिन्दी + English DSA terms).`;
+    } else if (targetLang === 'hinglish') {
+      langDirective = `[STRICT LANGUAGE FOR THIS REPLY]: ${firstName} spoke/selected HINGLISH. Reply in natural friendly HINGLISH written in Roman script + English DSA terms (e.g., "Bilkul sahi socha! Ab HashMap mein complement check karo.").`;
+    }
     parts.push(`[${firstName} Says]: ${userQuery || 'Hi AURA'}\n${langDirective}`);
 
     return {
@@ -118,12 +121,13 @@ class AIService {
     screenImageBase64 = null,
     iiaSummary = null,
     progressSummary = null,
-    isCheckingWork = false
+    isCheckingWork = false,
+    preferredLanguage = 'auto'
   }) {
     const firstName = extractFirstName(userName);
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge', difficulty: 'Medium' };
     const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump } = this._buildPromptContext({
-      problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork
+      problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork, preferredLanguage
     });
 
     auraCognitiveEngine.updateCodingContext(firstName, {
@@ -192,6 +196,7 @@ class AIService {
     iiaSummary = null,
     progressSummary = null,
     isCheckingWork = false,
+    preferredLanguage = 'auto',
     generationConfig = null,
     onMeta = () => {},
     onToken = () => {},
@@ -200,7 +205,7 @@ class AIService {
     const firstName = extractFirstName(userName);
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge', difficulty: 'Medium' };
     const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump } = this._buildPromptContext({
-      problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork
+      problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork, preferredLanguage
     });
 
     const geminiKey = this.getGeminiKey(apiKey);

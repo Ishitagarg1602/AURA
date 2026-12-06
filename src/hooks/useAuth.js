@@ -4,6 +4,7 @@ const AuthContext = createContext(null);
 
 const STORAGE_TOKEN_KEY = 'aura_auth_token';
 const STORAGE_USER_KEY = 'aura_auth_user';
+const STORAGE_LOGGED_OUT_KEY = 'aura_logged_out';
 
 export function getUserFirstName(user) {
   if (!user) return 'Developer';
@@ -14,33 +15,36 @@ export function getUserFirstName(user) {
   return trimmed ? trimmed.split(/\s+/)[0] : 'Developer';
 }
 
-// Pre-seeded accounts from backend/models/UserStore.js for quick testing
-export const DEMO_ACCOUNTS = [
-  {
-    userId: 'usr_saanvi',
-    email: 'saanvi@aura.dev',
-    fullName: 'Saanvi Gupta',
-    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=SaanviGupta&backgroundColor=b6e3f4,c0aede,d1d4f9',
-    role: 'Lead Architect'
-  },
-  {
-    userId: 'usr_ishita',
-    email: 'ishita@aura.dev',
-    fullName: 'Ishita Garg',
-    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=IshitaGarg&backgroundColor=ffd5dc,ffdfbf',
-    role: 'Full Stack Dev'
-  },
-  {
-    userId: 'usr_alex',
-    email: 'alex@aura.dev',
-    fullName: 'Alex Jagdhari',
-    avatar: 'https://api.dicebear.com/7.x/lorelei/svg?seed=AlexJagdhari&backgroundColor=d1d4f9,c0aede',
-    role: 'Algorithm Specialist'
+function consumeOAuthCallbackParams() {
+  if (typeof window === 'undefined' || !window.location.search) {
+    return { oauthToken: null, oauthError: null };
   }
-];
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const oauthToken = params.get('auth_token');
+    const oauthError = params.get('auth_error');
+    if (oauthToken || oauthError) {
+      if (oauthToken) {
+        localStorage.removeItem(STORAGE_LOGGED_OUT_KEY);
+        localStorage.setItem(STORAGE_TOKEN_KEY, oauthToken);
+      }
+      params.delete('auth_token');
+      params.delete('auth_error');
+      const remaining = params.toString();
+      const cleanUrl = window.location.pathname + (remaining ? `?${remaining}` : '') + window.location.hash;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+    return { oauthToken, oauthError };
+  } catch {
+    return { oauthToken: null, oauthError: null };
+  }
+}
+
+const INITIAL_OAUTH = consumeOAuthCallbackParams();
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => {
+    if (INITIAL_OAUTH.oauthToken) return INITIAL_OAUTH.oauthToken;
     try {
       return localStorage.getItem(STORAGE_TOKEN_KEY) || null;
     } catch {
@@ -50,30 +54,51 @@ export function AuthProvider({ children }) {
 
   const [user, setUser] = useState(() => {
     try {
+      if (localStorage.getItem(STORAGE_LOGGED_OUT_KEY) === '1' && !INITIAL_OAUTH.oauthToken) {
+        return null;
+      }
+      const storedToken = INITIAL_OAUTH.oauthToken || localStorage.getItem(STORAGE_TOKEN_KEY);
       const stored = localStorage.getItem(STORAGE_USER_KEY);
-      if (stored) {
+      if (stored && storedToken && !INITIAL_OAUTH.oauthToken) {
         const parsed = JSON.parse(stored);
-        if (parsed && parsed.userId === 'usr_alex' && (parsed.fullName === 'Alex River' || parsed.fullName === 'Alex Rivera')) {
-          return {
-            ...parsed,
-            fullName: 'Alex Jagdhari',
-            ...(parsed.username === 'alex_rivera' || parsed.username === 'alex_river' ? { username: 'alex_jagdhari' } : {}),
-            ...(typeof parsed.avatar === 'string' && parsed.avatar.includes('seed=AlexRiver')
-              ? { avatar: DEMO_ACCOUNTS[2].avatar }
-              : {})
-          };
-        }
-        return parsed;
+        if (parsed && parsed.userId) return parsed;
       }
     } catch {
-      // fallback
+      // unauthenticated visitor starts signed out
     }
-    // Default to Saanvi for instant active sandbox experience
-    return DEMO_ACCOUNTS[0];
+    return null;
   });
 
   const [isLoading, setIsLoading] = useState(false);
-  const [authError, setAuthError] = useState(null);
+  const [authError, setAuthError] = useState(() => INITIAL_OAUTH.oauthError || null);
+
+  // Sync user profile whenever token changes (safe under React StrictMode double-invocation)
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/me', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (!cancelled && data.success && data.user) {
+            localStorage.removeItem(STORAGE_LOGGED_OUT_KEY);
+            setUser(data.user);
+          }
+        } else if (res.status === 401 || res.status === 403) {
+          if (!cancelled) {
+            setToken(null);
+            setUser(null);
+          }
+        }
+      } catch {
+        // Keep current session offline
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [token]);
 
   // Sync token & user to localStorage
   useEffect(() => {
@@ -114,6 +139,7 @@ export function AuthProvider({ children }) {
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Login failed. Please check credentials.');
       }
+      localStorage.removeItem(STORAGE_LOGGED_OUT_KEY);
       setToken(data.token);
       setUser(data.user);
       return data.user;
@@ -144,6 +170,7 @@ export function AuthProvider({ children }) {
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Registration failed.');
       }
+      localStorage.removeItem(STORAGE_LOGGED_OUT_KEY);
       setToken(data.token);
       setUser(data.user);
       return data.user;
@@ -155,26 +182,26 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  // Google OAuth simulation
-  const loginWithGoogle = useCallback(async (fullName, email) => {
+  // Real Google OAuth Sign-In (requires verified Google idToken or accessToken)
+  const loginWithGoogle = useCallback(async ({ idToken, accessToken }) => {
+    if (!idToken && !accessToken) {
+      const err = new Error('Google OAuth verification token is required.');
+      setAuthError(err.message);
+      throw err;
+    }
     setIsLoading(true);
     setAuthError(null);
     try {
-      const gName = fullName || 'Developer User';
-      const gEmail = email || `dev_${Date.now()}@aura.dev`;
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName: gName,
-          email: gEmail,
-          googleToken: `mock_google_oauth_${Date.now()}`
-        })
+        body: JSON.stringify({ idToken, accessToken })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Google sign-in failed.');
       }
+      localStorage.removeItem(STORAGE_LOGGED_OUT_KEY);
       setToken(data.token);
       setUser(data.user);
       return data.user;
@@ -185,24 +212,6 @@ export function AuthProvider({ children }) {
       setIsLoading(false);
     }
   }, []);
-
-  // Switch demo user directly (for testing 2-person collaboration easily)
-  const switchDemoUser = useCallback(async (accountOrUserId) => {
-    const target = typeof accountOrUserId === 'string'
-      ? DEMO_ACCOUNTS.find(a => a.userId === accountOrUserId)
-      : accountOrUserId;
-
-    if (!target) return;
-
-    try {
-      // Login as demo account to get authentic signed JWT token from backend
-      await login(target.email, 'password123');
-    } catch {
-      // Fallback local switch
-      setUser(target);
-      setToken(`demo_token_${target.userId}`);
-    }
-  }, [login]);
 
   // Logout handler
   const logout = useCallback(() => {
@@ -210,6 +219,7 @@ export function AuthProvider({ children }) {
     setUser(null);
     setAuthError(null);
     try {
+      localStorage.setItem(STORAGE_LOGGED_OUT_KEY, '1');
       localStorage.removeItem(STORAGE_TOKEN_KEY);
       localStorage.removeItem(STORAGE_USER_KEY);
     } catch (e) {}
@@ -225,9 +235,7 @@ export function AuthProvider({ children }) {
     login,
     register,
     loginWithGoogle,
-    switchDemoUser,
-    logout,
-    demoAccounts: DEMO_ACCOUNTS
+    logout
   };
 
   return React.createElement(AuthContext.Provider, { value }, children);

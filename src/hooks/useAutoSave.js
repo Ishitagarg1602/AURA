@@ -50,18 +50,19 @@ export function generateFallbackTemplate(problemSlug, language) {
 }
 
 /**
- * Builds the isolated localStorage key for a problem and language draft.
+ * Builds the isolated localStorage key for a user, problem, and language draft.
  */
-export function getDraftKey(problemSlug, language) {
+export function getDraftKey(problemSlug, language, userId = 'guest') {
   if (!problemSlug || !language) return null;
-  return `aura_draft_${problemSlug}_${language}`;
+  const uid = String(userId || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `aura_draft_${uid}_${problemSlug}_${language}`;
 }
 
 /**
- * Retrieves a saved draft from localStorage.
+ * Retrieves a saved draft from localStorage for the given user.
  */
-export function loadSavedDraft(problemSlug, language) {
-  const key = getDraftKey(problemSlug, language);
+export function loadSavedDraft(problemSlug, language, userId = 'guest') {
+  const key = getDraftKey(problemSlug, language, userId);
   if (!key) return null;
   try {
     const val = localStorage.getItem(key);
@@ -80,10 +81,10 @@ export function loadSavedDraft(problemSlug, language) {
 }
 
 /**
- * Persists a code draft to localStorage.
+ * Persists a user-scoped code draft to localStorage.
  */
-export function saveDraftLocally(problemSlug, language, code) {
-  const key = getDraftKey(problemSlug, language);
+export function saveDraftLocally(problemSlug, language, code, userId = 'guest') {
+  const key = getDraftKey(problemSlug, language, userId);
   if (!key || code === undefined || code === null) return false;
   if (typeof code !== 'string' || code.trim().length === 0) {
     return false;
@@ -102,10 +103,10 @@ export function saveDraftLocally(problemSlug, language, code) {
 }
 
 /**
- * Removes a saved draft from localStorage.
+ * Removes a user-scoped saved draft from localStorage.
  */
-export function clearSavedDraft(problemSlug, language) {
-  const key = getDraftKey(problemSlug, language);
+export function clearSavedDraft(problemSlug, language, userId = 'guest') {
+  const key = getDraftKey(problemSlug, language, userId);
   if (!key) return;
   try {
     localStorage.removeItem(key);
@@ -115,11 +116,11 @@ export function clearSavedDraft(problemSlug, language) {
 }
 
 /**
- * Resolves the initial code for a problem/language combination:
+ * Resolves the initial code for a user/problem/language combination:
  * Returns the saved draft if one exists (and is not stale), otherwise returns problem-specific starter template.
  */
-export function getInitialCode(problemSlug, language, problemObj = null) {
-  const saved = loadSavedDraft(problemSlug, language);
+export function getInitialCode(problemSlug, language, problemObj = null, userId = 'guest') {
+  const saved = loadSavedDraft(problemSlug, language, userId);
   if (saved !== null && !isStaleTwoSumDraft(saved, problemSlug)) {
     return saved;
   }
@@ -136,6 +137,7 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
   let problemSlug;
   let language;
   let code;
+  let userId = 'guest';
   let delay = 1000;
   let enabled = true;
 
@@ -143,6 +145,7 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
     problemSlug = arg1.problemSlug;
     language = arg1.language;
     code = arg1.code;
+    if (arg1.userId) userId = arg1.userId;
     if (arg1.delay !== undefined) delay = arg1.delay;
     if (arg1.enabled !== undefined) enabled = arg1.enabled;
   } else {
@@ -153,17 +156,17 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
   }
 
   const [status, setStatus] = useState(() => {
-    const existing = loadSavedDraft(problemSlug, language);
+    const existing = loadSavedDraft(problemSlug, language, userId);
     return existing !== null ? 'Saved' : 'Ready';
   });
 
   const timerRef = useRef(null);
   const lastSavedCodeRef = useRef(code);
-  const activeParamsRef = useRef({ problemSlug, language, code });
+  const activeParamsRef = useRef({ problemSlug, language, code, userId });
 
   useEffect(() => {
-    activeParamsRef.current = { problemSlug, language, code };
-  }, [problemSlug, language, code]);
+    activeParamsRef.current = { problemSlug, language, code, userId };
+  }, [problemSlug, language, code, userId]);
 
   useEffect(() => {
     if (timerRef.current) {
@@ -171,7 +174,7 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
       timerRef.current = null;
     }
 
-    const existing = loadSavedDraft(problemSlug, language);
+    const existing = loadSavedDraft(problemSlug, language, userId);
     lastSavedCodeRef.current = code;
     setStatus(existing !== null ? 'Saved' : 'Ready');
 
@@ -181,7 +184,7 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
         timerRef.current = null;
       }
     };
-  }, [problemSlug, language]);
+  }, [problemSlug, language, userId]);
 
   useEffect(() => {
     if (!enabled || !problemSlug || !language || code === undefined || code === null) {
@@ -199,9 +202,9 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
     }
 
     timerRef.current = setTimeout(() => {
-      const key = getDraftKey(problemSlug, language);
+      const key = getDraftKey(problemSlug, language, userId);
       if (key && code !== undefined && code !== null) {
-        const success = saveDraftLocally(problemSlug, language, code);
+        const success = saveDraftLocally(problemSlug, language, code, userId);
         if (success) {
           lastSavedCodeRef.current = code;
           setStatus('Saved');
@@ -217,16 +220,16 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
         clearTimeout(timerRef.current);
       }
     };
-  }, [code, problemSlug, language, delay]);
+  }, [code, problemSlug, language, userId, delay, enabled]);
 
   const saveNow = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    const { problemSlug: curSlug, language: curLang, code: curCode } = activeParamsRef.current;
+    const { problemSlug: curSlug, language: curLang, code: curCode, userId: curUid } = activeParamsRef.current;
     if (curSlug && curLang && curCode !== undefined && curCode !== null) {
-      const success = saveDraftLocally(curSlug, curLang, curCode);
+      const success = saveDraftLocally(curSlug, curLang, curCode, curUid);
       if (success) {
         lastSavedCodeRef.current = curCode;
         setStatus('Saved');
@@ -238,6 +241,6 @@ export function useAutoSave(arg1, arg2, arg3, arg4) {
     status,
     autoSaveStatus: status,
     saveNow,
-    clearDraft: () => clearSavedDraft(problemSlug, language)
+    clearDraft: () => clearSavedDraft(problemSlug, language, userId)
   };
 }

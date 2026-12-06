@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const router = express.Router();
 const userStore = require('../models/UserStore');
 const jwtUtils = require('../utils/jwtUtils');
@@ -47,29 +49,156 @@ router.post('/login', (req, res) => {
   }
 });
 
-// POST /api/auth/google
-router.post('/google', (req, res) => {
-  try {
-    const { email, fullName, googleToken } = req.body;
-    const userEmail = email || `google_user_${Date.now()}@aura.dev`;
-    const userName = fullName || 'Google User';
+// GET /api/auth/google/config — reports whether real Google OAuth is configured via environment variables
+router.get('/google/config', (req, res) => {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  return res.json({
+    success: true,
+    configured: !!clientId,
+    hasRedirectFlow: !!(clientId && clientSecret),
+    clientId
+  });
+});
 
-    let user = userStore.findByEmail(userEmail);
-    if (!user) {
-      user = userStore.createUser({
-        email: userEmail,
-        password: `google_oauth_${Date.now()}`,
-        fullName: userName,
-        avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(userName)}`
-      });
-    } else {
-      user = userStore.sanitizeUser(user);
+function getGoogleRedirectUri(req) {
+  if (process.env.GOOGLE_REDIRECT_URI) {
+    return process.env.GOOGLE_REDIRECT_URI.trim();
+  }
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
+  const host = req.get('x-forwarded-host') || req.get('host');
+  return `${proto}://${host}/api/auth/google/callback`;
+}
+
+// GET /api/auth/google/redirect — standard OAuth 2.0 authorization code redirect flow (works cleanly on localhost & Vercel)
+router.get('/google/redirect', (req, res) => {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) {
+    return res.redirect('/?auth_error=' + encodeURIComponent('Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.'));
+  }
+
+  const redirectUri = getGoogleRedirectUri(req);
+  const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  authUrl.searchParams.set('client_id', clientId);
+  authUrl.searchParams.set('redirect_uri', redirectUri);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('scope', 'openid email profile');
+  authUrl.searchParams.set('prompt', 'select_account');
+  authUrl.searchParams.set('access_type', 'online');
+
+  return res.redirect(authUrl.toString());
+});
+
+// GET /api/auth/google/callback — exchanges authorization code for verified Google profile and issues AURA JWT
+router.get('/google/callback', async (req, res) => {
+  const { code, error } = req.query;
+  if (error || !code) {
+    return res.redirect('/?auth_error=' + encodeURIComponent(String(error || 'Google sign-in was cancelled.')));
+  }
+
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) {
+    return res.redirect('/?auth_error=' + encodeURIComponent('Google OAuth server credentials missing.'));
+  }
+
+  try {
+    const redirectUri = getGoogleRedirectUri(req);
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code'
+      })
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      throw new Error(tokenData.error_description || 'Failed to exchange Google OAuth code.');
     }
+
+    const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` }
+    });
+    const infoData = await infoRes.json();
+    if (!infoRes.ok || !infoData.email) {
+      throw new Error('Failed to fetch verified Google profile.');
+    }
+
+    const user = userStore.upsertGoogleUser({
+      email: infoData.email,
+      fullName: infoData.name || infoData.email.split('@')[0],
+      avatar: infoData.picture
+    });
+    const token = jwtUtils.sign({ userId: user.userId, email: user.email });
+    return res.redirect(`/?auth_token=${encodeURIComponent(token)}`);
+  } catch (err) {
+    return res.redirect('/?auth_error=' + encodeURIComponent(err.message || 'Google OAuth failed.'));
+  }
+});
+
+// POST /api/auth/google — strictly verifies a genuine Google OAuth idToken or accessToken (never accepts unverified emails)
+router.post('/google', async (req, res) => {
+  try {
+    const { idToken, accessToken } = req.body || {};
+    if (!idToken && !accessToken) {
+      return res.status(401).json({
+        success: false,
+        error: 'Verified Google OAuth token (idToken or accessToken) is required.'
+      });
+    }
+
+    let verifiedEmail = '';
+    let verifiedName = '';
+    let verifiedAvatar = '';
+
+    if (idToken) {
+      const tokenRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+      const tokenData = await tokenRes.json();
+      if (!tokenRes.ok || !tokenData.email || tokenData.email_verified === 'false') {
+        return res.status(401).json({ success: false, error: 'Google ID token verification failed.' });
+      }
+      if (process.env.GOOGLE_CLIENT_ID && tokenData.aud && tokenData.aud !== process.env.GOOGLE_CLIENT_ID) {
+        return res.status(401).json({ success: false, error: 'Google token audience mismatch.' });
+      }
+      verifiedEmail = tokenData.email;
+      verifiedName = tokenData.name || verifiedEmail.split('@')[0];
+      verifiedAvatar = tokenData.picture || '';
+    } else if (accessToken) {
+      if (process.env.GOOGLE_CLIENT_ID) {
+        const checkRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
+        const checkData = await checkRes.json();
+        if (!checkRes.ok || (checkData.aud && checkData.aud !== process.env.GOOGLE_CLIENT_ID)) {
+          return res.status(401).json({ success: false, error: 'Google access token validation failed.' });
+        }
+      }
+      const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      const infoData = await infoRes.json();
+      if (!infoRes.ok || !infoData.email) {
+        return res.status(401).json({ success: false, error: 'Google OAuth access token verification failed.' });
+      }
+      verifiedEmail = infoData.email;
+      verifiedName = infoData.name || verifiedEmail.split('@')[0];
+      verifiedAvatar = infoData.picture || '';
+    }
+
+    const user = userStore.upsertGoogleUser({
+      email: verifiedEmail,
+      fullName: verifiedName,
+      avatar: verifiedAvatar
+    });
 
     const token = jwtUtils.sign({ userId: user.userId, email: user.email });
     return res.json({
       success: true,
-      message: 'Google Sign-In successful.',
+      verifiedByGoogle: true,
+      message: 'Verified Google OAuth Sign-In successful.',
       token,
       user
     });
@@ -80,13 +209,14 @@ router.post('/google', (req, res) => {
 
 // GET /api/auth/me
 router.get('/me', authenticateToken, (req, res) => {
+  const latestUser = userStore.findById(req.user.userId) || req.user;
   return res.json({
     success: true,
-    user: req.user
+    user: latestUser
   });
 });
 
-// GET /api/auth/users (Seed / Demo Users endpoint)
+// GET /api/auth/users (Registered Users list for social discovery)
 router.get('/users', (req, res) => {
   const users = userStore.getAllUsers();
   return res.json({

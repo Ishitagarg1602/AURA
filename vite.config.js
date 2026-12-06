@@ -1,6 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const suppressProxyErrors = (proxy) => {
+  proxy.on('error', () => {});
+  proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+    socket.on('error', () => {});
+  });
+};
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -8,37 +15,34 @@ export default defineConfig({
     port: 5173,
     allowedHosts: true,
     cors: true,
-    hmr: {
-      clientPort: 443
-    },
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
-        changeOrigin: true
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+        configure: suppressProxyErrors
       },
       '/uploads': {
-        target: 'http://localhost:5000',
-        changeOrigin: true
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+        configure: suppressProxyErrors
       },
       '/socket.io': {
-        target: 'http://localhost:5000',
+        target: 'http://127.0.0.1:5000',
         ws: true,
-        changeOrigin: true
+        changeOrigin: true,
+        configure: suppressProxyErrors
       },
       '/yjs': {
-        target: 'http://localhost:5000',
+        target: 'http://127.0.0.1:5000',
         ws: true,
-        changeOrigin: true
+        changeOrigin: true,
+        configure: suppressProxyErrors
       },
       '/aura-live': {
-        target: 'http://localhost:5000',
+        target: 'http://127.0.0.1:5000',
         ws: true,
-        changeOrigin: true
-      },
-      '/aura-live': {
-        target: 'http://localhost:5000',
-        ws: true,
-        changeOrigin: true
+        changeOrigin: true,
+        configure: suppressProxyErrors
       }
     }
   }

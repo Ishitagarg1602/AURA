@@ -16,6 +16,16 @@ function wrapCppHarness(userCode) {
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+#include <unordered_map>
+#include <unordered_set>
+#include <map>
+#include <set>
+#include <queue>
+#include <stack>
+#include <deque>
+#include <numeric>
+#include <climits>
+#include <cmath>
 using namespace std;
 
 ${userCode}
@@ -30,28 +40,16 @@ static string cleanToken(const string& s) {
     return res;
 }
 
-static vector<int> parseVectorInt(istream& is) {
-    vector<int> res;
-    string token;
-    if (!(is >> token)) return res;
-    
-    string combined = token;
-    while (combined.find(']') == string::npos && is >> token) {
-        combined += " " + token;
-    }
-    
+static vector<int> parseIntsFromLine(const string& line) {
     string clean = "";
-    for (char c : combined) {
-        if (c == '[' || c == ']') continue;
-        if (c == ',') clean += ' ';
+    for (char c : line) {
+        if (c == '[' || c == ']' || c == ',') clean += ' ';
         else clean += c;
     }
-    
     stringstream ss(clean);
+    vector<int> res;
     int val;
-    while (ss >> val) {
-        res.push_back(val);
-    }
+    while (ss >> val) res.push_back(val);
     return res;
 }
 
@@ -59,16 +57,41 @@ int main() {
     ios_base::sync_with_stdio(false);
     cin.tie(NULL);
 
-    Solution sol;
+    vector<string> lines;
+    string line;
+    while (getline(cin, line)) {
+        bool hasNonSpace = false;
+        for (char c : line) { if (!isspace((unsigned char)c)) { hasNonSpace = true; break; } }
+        if (hasNonSpace) lines.push_back(line);
+    }
 
-    // Check input format
-    // 1. Try reading input array/params from cin
-    vector<int> nums = parseVectorInt(cin);
-    
+    vector<int> nums;
     int target = 0;
-    cin >> target;
 
-    // Call twoSum or solution method
+    if (!lines.empty() && lines[0].find('[') != string::npos) {
+        nums = parseIntsFromLine(lines[0]);
+        if (lines.size() >= 2) {
+            vector<int> t = parseIntsFromLine(lines[1]);
+            if (!t.empty()) target = t[0];
+        }
+    } else if (lines.size() >= 3 && parseIntsFromLine(lines[0]).size() == 1) {
+        nums = parseIntsFromLine(lines[1]);
+        vector<int> t = parseIntsFromLine(lines[2]);
+        if (!t.empty()) target = t[0];
+    } else if (lines.size() >= 2) {
+        nums = parseIntsFromLine(lines[0]);
+        vector<int> t = parseIntsFromLine(lines[1]);
+        if (!t.empty()) target = t[0];
+    } else if (lines.size() == 1) {
+        vector<int> all = parseIntsFromLine(lines[0]);
+        if (all.size() >= 2) {
+            target = all.back();
+            all.pop_back();
+            nums = all;
+        }
+    }
+
+    Solution sol;
     vector<int> ans = sol.twoSum(nums, target);
 
     for (size_t i = 0; i < ans.size(); i++) {

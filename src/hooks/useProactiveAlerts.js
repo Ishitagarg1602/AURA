@@ -7,7 +7,8 @@ export function useProactiveAlerts({
   problemSlug,
   language = 'JAVA',
   code = '',
-  socket = null
+  socket = null,
+  userId = 'guest_user'
 }) {
   const [alerts, setAlerts] = useState([]);
   const [dismissedIds, setDismissedIds] = useState(new Set());
@@ -34,6 +35,7 @@ export function useProactiveAlerts({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            userId,
             problemSlug,
             language,
             code,
@@ -59,7 +61,7 @@ export function useProactiveAlerts({
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [code, problemSlug, language]);
+  }, [code, problemSlug, language, userId]);
 
   // 2. Real-time Socket.io listener for proactive alerts
   useEffect(() => {
@@ -78,12 +80,12 @@ export function useProactiveAlerts({
     };
   }, [socket, problemSlug]);
 
-  // Reset dismissed IDs when problem changes
+  // Reset dismissed IDs and alerts when problem or signed-in user changes
   useEffect(() => {
     setDismissedIds(new Set());
     setAlerts([]);
     lastEvaluatedCodeRef.current = '';
-  }, [problemSlug]);
+  }, [problemSlug, userId]);
 
   const dismissAlert = useCallback((alertId) => {
     setDismissedIds((prev) => new Set([...prev, alertId]));

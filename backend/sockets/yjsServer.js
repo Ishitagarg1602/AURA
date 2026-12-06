@@ -36,6 +36,7 @@ function initYjsServer(httpServer) {
 
   // Handle HTTP Upgrade requests specifically on '/yjs' endpoint
   httpServer.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => {});
     try {
       const parsedUrl = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
       if (parsedUrl.pathname.startsWith('/yjs')) {

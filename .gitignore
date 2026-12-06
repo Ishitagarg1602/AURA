@@ -236,4 +236,5 @@ playwright-report/
 backend/uploads/voice/*.webm
 backend/uploads/voice/*.wav
 backend/uploads/voice/*.ogg
+backend/uploads/*.json
 

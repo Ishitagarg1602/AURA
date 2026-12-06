@@ -1,11 +1,31 @@
+const os = require('os');
 const path = require('path');
 const { createTempExecDir, writeSourceFile, cleanTempExecDir } = require('../utils/tempFileManager');
-const { executeProcess } = require('./processExecutor');
+const {
+  executeProcess,
+  findSubdirBins,
+  resolveBinaryCommand,
+  buildPathEnvForBinary
+} = require('./processExecutor');
 const { RESOURCE_LIMITS } = require('../utils/resourceLimits');
 const { wrapJavaHarness } = require('./javaHarness');
 
-const JAVAC_CMD = process.env.JAVAC_PATH || 'javac';
-const JAVA_CMD = process.env.JAVA_PATH || 'java';
+function getJdkCandidateDirs() {
+  if (os.platform() !== 'win32') return [];
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  return [
+    ...(process.env.JAVA_HOME ? [path.join(process.env.JAVA_HOME, 'bin')] : []),
+    ...findSubdirBins(path.join(programFiles, 'Eclipse Adoptium'), 'jdk', 'bin'),
+    ...findSubdirBins(path.join(programFiles, 'Java'), 'jdk', 'bin'),
+    ...findSubdirBins(path.join(programFiles, 'Microsoft'), 'jdk', 'bin')
+  ];
+}
+
+const jdkCandidateDirs = getJdkCandidateDirs();
+const JAVAC_CMD = resolveBinaryCommand('javac', ['JAVAC_PATH'], jdkCandidateDirs);
+const JAVA_CMD = resolveBinaryCommand('java', ['JAVA_PATH'], jdkCandidateDirs);
+const JAVAC_ENV = buildPathEnvForBinary(JAVAC_CMD);
+const JAVA_ENV = buildPathEnvForBinary(JAVA_CMD);
 
 function sanitizeCompilerOutput(output, headerLineOffset = 4) {
   if (!output) return '';
@@ -41,7 +61,8 @@ async function runJava(code, stdinInput = '', options = {}) {
     // 2. Compile step: javac Main.java
     const compileResult = await executeProcess(JAVAC_CMD, ['Main.java'], {
       cwd: execDir,
-      timeoutMs: 10000 // 10s compile timeout limit
+      timeoutMs: 10000, // 10s compile timeout limit
+      env: JAVAC_ENV
     });
 
     if (compileResult.exitCode !== 0 || compileResult.isBinaryMissing) {
@@ -67,7 +88,8 @@ async function runJava(code, stdinInput = '', options = {}) {
     const runResult = await executeProcess(JAVA_CMD, ['-Xmx256m', 'Main'], {
       cwd: execDir,
       stdinInput,
-      timeoutMs
+      timeoutMs,
+      env: JAVA_ENV
     });
 
     return {
