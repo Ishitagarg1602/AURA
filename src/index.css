@@ -452,20 +452,35 @@ button:active:not(:disabled) {
   font-size: 10px !important;
 }
 
-/* Slim Left Navigation Rail Buttons */
+/* Slim Left Navigation Rail Buttons (Expands on Hover) */
 .aura-left-rail-btn {
-  width: 30px;
-  height: 30px;
+  width: 100%;
+  height: 32px;
   border-radius: var(--radius-sm);
   border: none;
   background-color: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 10px;
   cursor: pointer;
-  padding: 0;
+  padding: 0 7px;
+  white-space: nowrap;
+  overflow: hidden;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+.aura-left-rail-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  pointer-events: none;
+}
+.aura-left-rail.is-expanded .aura-left-rail-label {
+  opacity: 1;
+  transform: translateX(0);
 }
 .aura-left-rail-btn:hover {
   background-color: var(--bg-hover);
@@ -482,5 +497,92 @@ button:active:not(:disabled) {
 .aura-left-rail-btn.is-active:hover {
   background-color: var(--accent-hover);
   color: var(--accent-text);
+}
+
+/* Main-Screen Graphical Learning Button */
+.aura-graphical-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.14));
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.aura-graphical-btn svg {
+  color: #38bdf8;
+}
+.aura-graphical-btn:hover {
+  border-color: rgba(56, 189, 248, 0.75);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(99, 102, 241, 0.24));
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+  transform: translateY(-1px);
+}
+.aura-graphical-btn.is-active {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(99, 102, 241, 0.28));
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+}
+
+/* Attractive AURA Activation Button */
+.aura-activate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.14), rgba(56, 189, 248, 0.1));
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.aura-activate-btn:hover {
+  border-color: rgba(167, 139, 250, 0.9);
+  box-shadow: 0 0 16px rgba(139, 92, 246, 0.35);
+  transform: translateY(-1px);
+}
+.aura-activate-btn.is-active {
+  border-color: rgba(167, 139, 250, 0.95);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.34), rgba(56, 189, 248, 0.22));
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.45), inset 0 0 10px rgba(167, 139, 250, 0.2);
+}
+.aura-activate-label {
+  background: linear-gradient(90deg, #e0e7ff, #a78bfa, #38bdf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+[data-theme="light"] .aura-activate-label {
+  background: linear-gradient(90deg, #5b21b6, #6d28d9, #0284c7);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.aura-activate-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--text-secondary);
+  opacity: 0.45;
+  transition: all 0.2s ease;
+}
+.aura-activate-dot.is-on {
+  background-color: #a78bfa;
+  opacity: 1;
+  box-shadow: 0 0 8px #a78bfa;
+}
+.aura-activate-dot.is-session {
+  background-color: #10b981;
+  opacity: 1;
+  box-shadow: 0 0 8px #10b981;
 }
 

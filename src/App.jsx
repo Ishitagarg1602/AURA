@@ -359,6 +359,8 @@ function MainCodingWorkspace() {
         isSocketConnected={socketHook.isConnected}
         hasActiveSession={!!socketHook.activeSession}
         onChangeView={handleChangeView}
+        onOpenVisualizer={() => setIsVisualizerOpen(true)}
+        isVisualizerOpen={isVisualizerOpen}
       />
 
       {/* Main Application Body: Slim Left Rail + Active View */}

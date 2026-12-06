@@ -1,15 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export default function LeftSidebarNav({
   currentView = 'workspace',
   onChangeView = () => {},
-  onOpenVisualizer = () => {},
-  isVisualizerOpen = false,
   isAdminAuthorized = true,
   theme = 'dark',
   onToggleTheme = () => {}
 }) {
   const isDark = theme === 'dark';
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const navItems = [
     {
@@ -17,7 +16,7 @@ export default function LeftSidebarNav({
       label: 'Workspace',
       title: 'Coding Workspace',
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
           <polyline points="16 18 22 12 16 6" />
           <polyline points="8 6 2 12 8 18" />
         </svg>
@@ -28,7 +27,7 @@ export default function LeftSidebarNav({
       label: 'Dashboard',
       title: 'Analytics Dashboard',
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
           <rect x="3" y="3" width="7" height="7" rx="1" />
           <rect x="14" y="3" width="7" height="7" rx="1" />
           <rect x="14" y="14" width="7" height="7" rx="1" />
@@ -41,7 +40,7 @@ export default function LeftSidebarNav({
       label: 'Leaderboard',
       title: 'Leaderboard',
       icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
           <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
           <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
           <path d="M4 22h16" />
@@ -58,7 +57,7 @@ export default function LeftSidebarNav({
             label: 'Admin',
             title: 'Admin Problem Manager',
             icon: (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                 <circle cx="12" cy="12" r="3" />
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
               </svg>
@@ -71,18 +70,23 @@ export default function LeftSidebarNav({
   return (
     <aside
       aria-label="Primary Navigation Sidebar"
+      onMouseEnter={() => setIsExpanded(true)}
+      onMouseLeave={() => setIsExpanded(false)}
+      className={`aura-left-rail${isExpanded ? ' is-expanded' : ''}`}
       style={{
-        width: '42px',
+        width: isExpanded ? '168px' : '44px',
         flexShrink: 0,
         height: '100%',
         backgroundColor: 'var(--bg-secondary)',
         borderRight: '1px solid var(--border-color)',
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'center',
+        alignItems: 'stretch',
         justifyContent: 'space-between',
-        padding: '8px 0',
-        zIndex: 20
+        padding: '8px 6px',
+        zIndex: 30,
+        overflow: 'hidden',
+        transition: 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
       }}
     >
       {/* Top Vertical Navigation Stack */}
@@ -91,7 +95,7 @@ export default function LeftSidebarNav({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'center',
+          alignItems: 'stretch',
           gap: '6px'
         }}
       >
@@ -108,28 +112,14 @@ export default function LeftSidebarNav({
               className={`aura-left-rail-btn${isActive ? ' is-active' : ''}`}
             >
               {item.icon}
+              <span className="aura-left-rail-label">{item.label}</span>
             </button>
           );
         })}
-
-        {/* Visualize Control */}
-        <button
-          type="button"
-          onClick={onOpenVisualizer}
-          title="Open Graphical Learning UI Algorithm Visualizer"
-          aria-label="Open Algorithm Visualizer"
-          className={`aura-left-rail-btn${isVisualizerOpen ? ' is-active' : ''}`}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="20" x2="18" y2="10" />
-            <line x1="12" y1="20" x2="12" y2="4" />
-            <line x1="6" y1="20" x2="6" y2="14" />
-          </svg>
-        </button>
       </nav>
 
       {/* Bottom Utility: Light / Dark Theme Toggle */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
         <button
           type="button"
           onClick={onToggleTheme}
@@ -138,7 +128,7 @@ export default function LeftSidebarNav({
           className="aura-left-rail-btn"
         >
           {isDark ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2" />
               <path d="M12 20v2" />
@@ -150,10 +140,11 @@ export default function LeftSidebarNav({
               <path d="m19.07 4.93-1.41 1.41" />
             </svg>
           ) : (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
               <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
             </svg>
           )}
+          <span className="aura-left-rail-label">{isDark ? 'Light Mode' : 'Dark Mode'}</span>
         </button>
       </div>
     </aside>

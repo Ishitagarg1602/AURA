@@ -8,7 +8,9 @@ export default function HeaderNavbar({
   onOpenAuthModal = () => {},
   isSocketConnected = false,
   hasActiveSession = false,
-  onChangeView = () => {}
+  onChangeView = () => {},
+  onOpenVisualizer = () => {},
+  isVisualizerOpen = false
 }) {
   return (
     <header
@@ -39,41 +41,37 @@ export default function HeaderNavbar({
         </div>
       </div>
 
-      {/* Right Controls: AURA Dock Button & User Profile */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        {/* AURA Sidebar Dock Toggle Button */}
+      {/* Right Controls: Graphical Learning, AURA Dock Button & User Profile */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {/* Main-Screen Graphical Learning Button */}
         <button
+          type="button"
+          onClick={onOpenVisualizer}
+          title="Open Graphical Learning Algorithm Visualizer"
+          aria-label="Graphical Learning"
+          className={`aura-graphical-btn${isVisualizerOpen ? ' is-active' : ''}`}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          <span>Graphical Learning</span>
+        </button>
+
+        {/* Attractive AURA Activation Pill Button */}
+        <button
+          type="button"
           onClick={onToggleAura}
           aria-label={isAuraOpen ? 'Collapse AURA Panel' : 'Open AURA Panel'}
           title={isAuraOpen ? 'Collapse AURA Panel' : 'Open AURA Panel'}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '5px 12px',
-            backgroundColor: isAuraOpen ? 'var(--accent-light)' : 'var(--bg-tertiary)',
-            color: isAuraOpen ? 'var(--accent-color)' : 'var(--text-primary)',
-            border: isAuraOpen ? '1px solid var(--accent-color)' : '1px solid var(--border-color)',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            fontSize: '0.8rem',
-            fontWeight: 700,
-            position: 'relative',
-            transition: 'all 0.15s ease'
-          }}
+          className={`aura-activate-btn${isAuraOpen ? ' is-active' : ''}`}
         >
-          <span>AURA</span>
-          {hasActiveSession && (
-            <span
-              style={{
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                backgroundColor: '#10b981',
-                boxShadow: '0 0 6px #10b981'
-              }}
-            />
-          )}
+          <AuraLogo size={18} style={{ boxShadow: 'none', borderRadius: '5px' }} />
+          <span className="aura-activate-label">AURA</span>
+          <span
+            className={`aura-activate-dot${isAuraOpen ? ' is-on' : ''}${hasActiveSession ? ' is-session' : ''}`}
+          />
         </button>
 
         {/* User Profile Menu / Sign In */}

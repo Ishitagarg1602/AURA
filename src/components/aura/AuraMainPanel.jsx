@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import TalkWithAiPane from './TalkWithAiPane';
 import TalkWithFriendPane from './TalkWithFriendPane';
+import AuraLogo from '../common/AuraLogo';
 
 export default function AuraMainPanel({
   isOpen = true,
@@ -56,25 +57,8 @@ export default function AuraMainPanel({
           minWidth: 0
         }}
       >
-        {/* Compact Brand Logo ("A" matching main top-left app logo) */}
-        <div
-          style={{
-            width: '28px',
-            height: '28px',
-            borderRadius: '8px',
-            background: 'var(--aura-gradient)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#fff',
-            fontWeight: 800,
-            fontSize: '0.9rem',
-            boxShadow: 'var(--aura-glow)',
-            flexShrink: 0
-          }}
-        >
-          A
-        </div>
+        {/* AURA Brand Icon beside Talk with AI / Talk with Friend */}
+        <AuraLogo size={28} />
 
         {/* Tab Switcher: Talk with AI | Talk with Friend */}
         <div
