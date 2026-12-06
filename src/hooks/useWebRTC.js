@@ -513,33 +513,74 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   const startScreenFrameRelay = useCallback((stream) => {
     stopScreenFrameRelay();
     if (!stream || !socket || !sessionId) return;
-    try {
-      const video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.srcObject = stream;
-      video.play().catch(() => {});
+    const videoTrack = stream.getVideoTracks()[0];
+    if (!videoTrack) return;
 
+    try {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
+      const imageCapture = typeof window.ImageCapture === 'function' ? new window.ImageCapture(videoTrack) : null;
 
-      screenFrameTimerRef.current = setInterval(() => {
-        if (!socket || !sessionId || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      let hiddenVideo = null;
+      if (!imageCapture) {
+        hiddenVideo = document.createElement('video');
+        hiddenVideo.muted = true;
+        hiddenVideo.playsInline = true;
+        hiddenVideo.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:-9999px;';
+        document.body.appendChild(hiddenVideo);
+        hiddenVideo.srcObject = stream;
+        hiddenVideo.onloadedmetadata = () => {
+          hiddenVideo.play().catch(() => {});
+        };
+      }
+
+      let busy = false;
+      screenFrameTimerRef.current = setInterval(async () => {
+        if (busy || !socket || !sessionId || videoTrack.readyState !== 'live') return;
+        busy = true;
         try {
-          const maxW = 960;
-          const scale = Math.min(1, maxW / video.videoWidth);
-          canvas.width = Math.round(video.videoWidth * scale);
-          canvas.height = Math.round(video.videoHeight * scale);
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-          const frameData = canvas.toDataURL('image/jpeg', 0.62);
-          socket.emit('screenshare:frame', {
-            sessionId,
-            senderId: userId,
-            senderName: userName || 'Friend',
-            frameData
-          });
-        } catch {}
+          let src = null;
+          let srcW = 0;
+          let srcH = 0;
+
+          if (imageCapture) {
+            const bitmap = await imageCapture.grabFrame();
+            src = bitmap;
+            srcW = bitmap.width;
+            srcH = bitmap.height;
+          } else if (hiddenVideo && hiddenVideo.readyState >= 2 && hiddenVideo.videoWidth > 0) {
+            src = hiddenVideo;
+            srcW = hiddenVideo.videoWidth;
+            srcH = hiddenVideo.videoHeight;
+          }
+
+          if (src && srcW > 0 && srcH > 0) {
+            const maxW = 960;
+            const scale = Math.min(1, maxW / srcW);
+            canvas.width = Math.round(srcW * scale);
+            canvas.height = Math.round(srcH * scale);
+            ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+            if (typeof src.close === 'function') src.close();
+            const frameData = canvas.toDataURL('image/jpeg', 0.62);
+            socket.emit('screenshare:frame', {
+              sessionId,
+              senderId: userId,
+              senderName: userName || 'Friend',
+              frameData
+            });
+          }
+        } catch {
+          // ignore transient frame grab error
+        } finally {
+          busy = false;
+        }
       }, 350);
+
+      videoTrack.addEventListener('ended', () => {
+        if (hiddenVideo && hiddenVideo.parentNode) {
+          hiddenVideo.parentNode.removeChild(hiddenVideo);
+        }
+      }, { once: true });
     } catch {}
   }, [socket, sessionId, userId, userName, stopScreenFrameRelay]);
 
