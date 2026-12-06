@@ -33,14 +33,20 @@ function isScreenOrCodeCheckRequest(userQuery = '') {
 
 const COMPLETION_OR_CASUAL_REGEX = /\b(i('?m| am)?\s*(done|finished|completed)|solved\s*(it|this|the\s*question)|all\s*(tests?\s*)?passed|already\s*(solved|submitted|done)|just\s*submitted|thank\s*you|thanks)\b/i;
 
-const EXPLICIT_HINT_REGEX = /\b((give|need|want|show|tell|share)\s+(me\s+)?(a\s+|an\s+|one\s+|another\s+|some\s+|the\s+)?(hint|clue|approach|strategy|algorithm|solution|code|answer)|(hint|clue)\s*(please|pls|de\s*do|dedo|chahiye|batao|do)?|stuck\s+(on|here|with)|help\s+me\s+(solve|figure\s+out|debug)|how\s+(do|can|should)\s+i\s+(solve|start|approach)|kya\s+hint|hint\s+kya|solution\s+batao|kaise\s+solve)\b/i;
+const EXPLICIT_HINT_REGEX = /\b((give|need|want|show|tell|share|suggest)\s+(me\s+)?(a\s+|an\s+|one\s+|another\s+|some\s+|the\s+)?(hint|clue|approach|strategy|algorithm|solution|code|answer|pseudo[\s-]?code|data\s+structure|fix|correction)|(hint|clue|pseudo[\s-]?code)\s*(please|pls|de\s*do|dedo|chahiye|batao|do)?|(which|what)\s+(data\s+structure|ds|approach|algorithm|method|way)\s+(should|can|to|use)|kaun\s*sa\s+data\s+structure|stuck\s*(on|here|with)?|i('?m| am)\s+stuck|correct\s+(it|this|my\s+code)|fix\s+(it|this|my\s+code)|what('?s|\s+is)\s+wrong|where\s+(am\s+i|is\s+it)\s+wrong|kya\s+galti|galat\s+kya|kahan\s+galat|kaise\s+(theek|thik|solve|kare|karu)|how\s+(do|can|should)\s+i\s+(solve|start|approach|fix|correct)|kya\s+hint|hint\s+kya|solution\s+batao|approach\s+batao|pseudo[\s-]?code\s+batao)\b/i;
+
+const CHECK_ONLY_REGEX = /\b(see\s+my\s+screen|look\s+at\s+my\s+screen|can\s+you\s+see|check\s+(my\s+)?code|is\s+(my\s+code|this|it)\s+(right|correct|wrong|ok|okay)|correct\s+or\s+(not|wrong)|right\s+or\s+wrong|sahi\s+hai\s*(kya|ya\s+galat)?|dekho\s+screen)\b/i;
 
 function isHintSeekingQuery(userQuery = '') {
   const q = String(userQuery || '').trim();
   if (!q || isSimpleGreeting(q)) return false;
   if (/^(hi|hello|hey|ok|okay|thanks|thank you|bye|stop|ruko)\.?$/i.test(q)) return false;
   if (COMPLETION_OR_CASUAL_REGEX.test(q) && !/\bhint\b/i.test(q)) return false;
-  return EXPLICIT_HINT_REGEX.test(q) || detectSolutionRequest(q);
+  // Explicit hint / pseudocode / data-structure / correction / what-is-wrong requests ALWAYS count,
+  // whereas pure "see my screen / is my code right or wrong?" checks do NOT deduct hint points.
+  if (EXPLICIT_HINT_REGEX.test(q) || detectSolutionRequest(q)) return true;
+  if (CHECK_ONLY_REGEX.test(q)) return false;
+  return false;
 }
 
 const HINGLISH_REGEX = /\b(haan|hanji|nahi|nahin|na|kya|kaise|kyu|kyon|kyunki|tum|tumhara|batao|samjhao|karo|karna|chahiye|theek|thik|sahi|galat|yaar|dekho|isme|acha|achha|bilkul|arre|hoon|karun|mujhe|aaj|thak|bhai|mera|meri|mere|kaunsa|kuch|pata|samajh|bolo|bhi|toh|matlab|karunga|chalu|lag|raha|rahi|hain|tha|thi|agar|phir|pehle|baad|wala|wali|se|mein|ko|ka|ki|ke|hai|ho)\b/i;
@@ -92,7 +98,8 @@ CORE PERSONALITY & BEGINNER-FRIENDLY VOICE RULES:
    - On a greeting ("Hi AURA"): Greet ${firstName} warmly and ask about their day or mood. Do NOT talk about code yet!
    - If ${firstName} asks "what should I start with?": Look at PROGRESS SUMMARY below and suggest ONE problem WITH ITS EXACT QUESTION NUMBER (e.g., "Start with Question 1, Two Sum!").
    - If ${firstName} agrees ("okay let's go for this"): Encourage them gently and wait until they ask you to check.
-   - ONLY when ${firstName} asks you to look at their screen or check their code ("see my screen", "is this right?"): Inspect their screen/code gently and give one easy hint + one simple question.`;
+   - If ${firstName} ONLY asks you to look at their screen or check if their code is right or wrong ("see my screen", "is this right or wrong?", "check my code") WITHOUT asking for a hint, approach, data structure, pseudocode, or what is wrong: ONLY tell them clearly whether it is right or wrong (or confirm what you see on screen) — do NOT give unsolicited hints, data structures, or fixes yet!
+   - If ${firstName} asks for a hint, data structure, pseudocode, approach, or asks what is wrong / to correct it: Point out specifically where the logic needs improvement (for example, nested loops vs a better approach) and guide them step-by-step.`;
 
   if (isGreeting) {
     prompt += `\n5. RIGHT NOW: ${firstName} just greeted you. Respond ONLY with a warm 1-sentence greeting asking about their day/mood.`;
