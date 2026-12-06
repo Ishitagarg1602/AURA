@@ -77,6 +77,27 @@ class FriendStore {
     friendship.status = 'ACCEPTED';
     return friendship;
   }
+
+  getIncomingRequests(userId) {
+    if (!userId || userId === 'guest_user') return [];
+    const pending = [];
+    for (const f of this.friendships) {
+      if (f.status === 'PENDING' && f.userB === userId) {
+        const sender = userStore.findById(f.userA);
+        if (sender) {
+          pending.push({
+            friendshipId: f.id,
+            requesterId: sender.userId,
+            fullName: sender.fullName,
+            email: sender.email,
+            avatar: sender.avatar,
+            createdAt: f.createdAt
+          });
+        }
+      }
+    }
+    return pending;
+  }
 }
 
 module.exports = new FriendStore();

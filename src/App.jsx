@@ -86,6 +86,8 @@ function MainCodingWorkspace() {
   const socketHook = useSocket({
     userId: activeUserId,
     username: activeUserName,
+    email: user?.email || '',
+    avatar: user?.avatar || '',
     autoConnect: true
   });
 

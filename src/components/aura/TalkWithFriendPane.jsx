@@ -10,6 +10,7 @@ import CollaborativeWhiteboard from '../whiteboard/CollaborativeWhiteboard';
 import WhiteboardModal from '../whiteboard/WhiteboardModal';
 import { useAuth } from '../../hooks/useAuth';
 import { soundEffects } from '../../utils/soundEffects';
+import { getRealtimeHttpBase } from '../../utils/realtimeConfig';
 
 export default function TalkWithFriendPane({
   problemSlug,
@@ -51,6 +52,10 @@ export default function TalkWithFriendPane({
 
   // Friends State
   const [friends, setFriends] = useState([]);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
   const [isLoadingFriends, setIsLoadingFriends] = useState(false);
   const [friendError, setFriendError] = useState(null);
   const [addFriendInput, setAddFriendInput] = useState('');
@@ -84,15 +89,16 @@ export default function TalkWithFriendPane({
     }
   }, [isReceiving]);
 
-  // 1. Fetch Friends from REST API
+  // 1. Fetch Friends & Incoming Requests from REST API (routed to HF backend on Vercel)
   const fetchFriends = useCallback(async () => {
     try {
       setIsLoadingFriends(true);
       setFriendError(null);
-      const res = await fetch(`/api/friends?userId=${encodeURIComponent(currentUserId)}`);
+      const res = await fetch(`${getRealtimeHttpBase()}/api/friends?userId=${encodeURIComponent(currentUserId)}`);
       const data = await res.json();
       if (res.ok && data.success && Array.isArray(data.friends)) {
         setFriends(data.friends);
+        setIncomingRequests(Array.isArray(data.incomingRequests) ? data.incomingRequests : []);
       } else {
         throw new Error(data.error || 'Failed to fetch friends list.');
       }
@@ -107,11 +113,39 @@ export default function TalkWithFriendPane({
     fetchFriends();
   }, [fetchFriends]);
 
+  // Search registered / Google-authenticated users
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        setIsSearching(true);
+        const res = await fetch(`${getRealtimeHttpBase()}/api/friends/search?q=${encodeURIComponent(q)}&userId=${encodeURIComponent(currentUserId)}`);
+        const data = await res.json();
+        if (!cancelled && res.ok && data.success && Array.isArray(data.users)) {
+          setSearchResults(data.users);
+        }
+      } catch {
+        // ignore transient search errors
+      } finally {
+        if (!cancelled) setIsSearching(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, currentUserId]);
+
   // 2. Fetch Voice Messages when collaboration session is active
   const fetchSessionVoiceMessages = useCallback(async (sessionId) => {
     if (!sessionId) return;
     try {
-      const res = await fetch(`/api/voice/session/${encodeURIComponent(sessionId)}`);
+      const res = await fetch(`${getRealtimeHttpBase()}/api/voice/session/${encodeURIComponent(sessionId)}`);
       const data = await res.json();
       if (res.ok && data.success && Array.isArray(data.messages)) {
         setVoiceMessages(data.messages);
@@ -219,30 +253,50 @@ export default function TalkWithFriendPane({
   };
 
   // Add friend handler
-  const handleAddFriend = async (e) => {
-    e.preventDefault();
-    if (!addFriendInput.trim() || isAddingFriend) return;
+  const handleAddFriend = async (e, overrideTarget = null) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const target = (overrideTarget || addFriendInput).trim();
+    if (!target || isAddingFriend) return;
     try {
       setIsAddingFriend(true);
-      const res = await fetch('/api/friends/request', {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/friends/request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           requesterId: currentUserId,
-          targetEmailOrId: addFriendInput.trim()
+          targetEmailOrId: target
         })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to add friend.');
       }
-      setAddFriendInput('');
+      if (!overrideTarget) setAddFriendInput('');
       fetchFriends();
       alert('Friend request sent successfully!');
     } catch (err) {
       alert(`⚠️ ${err.message}`);
     } finally {
       setIsAddingFriend(false);
+    }
+  };
+
+  // Accept incoming friend request
+  const handleAcceptFriend = async (requesterId) => {
+    try {
+      const res = await fetch(`${getRealtimeHttpBase()}/api/friends/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUserId, requesterId })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        fetchFriends();
+      } else {
+        alert(data.error || 'Could not accept friend request.');
+      }
+    } catch (err) {
+      alert(`⚠️ ${err.message}`);
     }
   };
 
@@ -889,36 +943,197 @@ export default function TalkWithFriendPane({
         </div>
       )}
 
-      {/* Friends List Container */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '14px' }}>
-        {isLoadingFriends ? (
-          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-            Loading friends list...
-          </div>
-        ) : friendError ? (
-          <div
-            style={{
-              padding: '12px',
-              backgroundColor: 'var(--badge-error-bg)',
-              color: 'var(--badge-error-text)',
-              borderRadius: '8px',
-              fontSize: '0.8rem'
-            }}
-          >
-            {friendError}
-          </div>
-        ) : friends.length === 0 ? (
-          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-            <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-              No friends added yet
+      {/* Search Friends & Online Peers Bar */}
+      <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-secondary)' }}>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="🔍 Search friends or online peers by name / email..."
+          style={{
+            width: '100%',
+            backgroundColor: 'var(--bg-tertiary)',
+            border: '1px solid var(--border-color)',
+            borderRadius: '8px',
+            padding: '7px 11px',
+            fontSize: '0.8rem',
+            color: 'var(--text-primary)',
+            outline: 'none',
+            boxSizing: 'border-box'
+          }}
+        />
+      </div>
+
+      {/* Friends & Online Peers List Container */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {/* Incoming Friend Requests */}
+        {incomingRequests.length > 0 && (
+          <div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--accent-color)', marginBottom: '8px', letterSpacing: '0.5px' }}>
+              Incoming Friend Requests ({incomingRequests.length})
             </div>
-            <p style={{ fontSize: '0.75rem', marginTop: '4px' }}>
-              Add a friend using their email or user ID below to collaborate!
-            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {incomingRequests.map((req) => (
+                <div key={req.friendshipId || req.requesterId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--accent-color)', borderRadius: '10px' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>{req.fullName}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{req.email}</div>
+                  </div>
+                  <button
+                    onClick={() => handleAcceptFriend(req.requesterId)}
+                    style={{ padding: '5px 12px', backgroundColor: '#10b981', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Accept
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {friends.map((friend) => {
+        )}
+
+        {/* Search Results (Registered / Google Users) */}
+        {searchQuery.trim() && (
+          <div>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px', letterSpacing: '0.5px' }}>
+              {isSearching ? 'Searching users...' : `Search Results (${searchResults.length})`}
+            </div>
+            {!isSearching && searchResults.length === 0 ? (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', padding: '6px 0' }}>
+                No registered users matched "{searchQuery.trim()}".
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {searchResults.map((u) => {
+                  const online = isUserOnline(u.userId);
+                  const alreadyFriend = friends.some((f) => f.userId === u.userId);
+                  return (
+                    <div key={u.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '10px', gap: '8px' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span>{u.fullName}</span>
+                          {online && <span style={{ fontSize: '0.68rem', color: '#34d399' }}>● Online</span>}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                        {online && (
+                          <button
+                            onClick={() => handleStartSession(u)}
+                            style={{ padding: '5px 10px', backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                          >
+                            Start Session
+                          </button>
+                        )}
+                        {!alreadyFriend && (
+                          <button
+                            onClick={() => handleAddFriend(null, u.email || u.userId)}
+                            style={{ padding: '5px 10px', backgroundColor: 'var(--bg-secondary)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', borderRadius: '6px', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                          >
+                            Add Friend
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Live Online Peers (1-Click Connect) */}
+        {(() => {
+          const q = searchQuery.trim().toLowerCase();
+          const livePeers = onlineUsers.filter((u) => {
+            if (!u || !u.userId || u.userId === currentUserId) return false;
+            if (friends.some((f) => f.userId === u.userId)) return false;
+            if (!q) return true;
+            return (
+              (u.fullName && u.fullName.toLowerCase().includes(q)) ||
+              (u.username && u.username.toLowerCase().includes(q)) ||
+              (u.email && u.email.toLowerCase().includes(q))
+            );
+          });
+          if (livePeers.length === 0) return null;
+          return (
+            <div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: '#34d399', marginBottom: '8px', letterSpacing: '0.5px' }}>
+                Online Now ({livePeers.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {livePeers.map((peer) => {
+                  const displayName = peer.fullName || peer.username || 'Developer';
+                  const isPending = pendingFriendId === peer.userId;
+                  return (
+                    <div key={peer.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-color)', borderRadius: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <img
+                          src={peer.avatar || `https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=b6e3f4,c0aede`}
+                          alt={displayName}
+                          style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover' }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName}</div>
+                          <div style={{ fontSize: '0.7rem', color: '#34d399' }}>● Online & Ready</div>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleStartSession({ userId: peer.userId, fullName: displayName })}
+                        disabled={isPending}
+                        style={{ padding: '6px 12px', backgroundColor: 'var(--accent-color)', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, cursor: isPending ? 'not-allowed' : 'pointer', opacity: isPending ? 0.6 : 1 }}
+                      >
+                        {isPending ? 'Requesting...' : 'Start Session'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Saved Friends Section */}
+        <div>
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-secondary)', marginBottom: '8px', letterSpacing: '0.5px' }}>
+            My Friends ({friends.length})
+          </div>
+          {isLoadingFriends ? (
+            <div style={{ padding: '18px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+              Loading friends list...
+            </div>
+          ) : friendError ? (
+            <div
+              style={{
+                padding: '12px',
+                backgroundColor: 'var(--badge-error-bg)',
+                color: 'var(--badge-error-text)',
+                borderRadius: '8px',
+                fontSize: '0.8rem'
+              }}
+            >
+              {friendError}
+            </div>
+          ) : friends.length === 0 ? (
+            <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                No saved friends yet
+              </div>
+              <p style={{ fontSize: '0.74rem', marginTop: '4px' }}>
+                Search by name/email above, click Start Session on an online peer, or add a friend below!
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {friends
+                .filter((friend) => {
+                  const q = searchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (friend.fullName && friend.fullName.toLowerCase().includes(q)) ||
+                    (friend.email && friend.email.toLowerCase().includes(q))
+                  );
+                })
+                .map((friend) => {
               const online = isUserOnline(friend.userId);
               const isPending = pendingFriendId === friend.userId;
               const friendAvatar =
@@ -1028,8 +1243,9 @@ export default function TalkWithFriendPane({
                 </div>
               );
             })}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Add Friend Input Footer */}

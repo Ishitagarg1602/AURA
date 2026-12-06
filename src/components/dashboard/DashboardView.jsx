@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import SkillRadarChart, { CANONICAL_TOPICS } from './SkillRadarChart';
 import ActivityHeatmap from './ActivityHeatmap';
 import StatusBadge from '../common/StatusBadge';
+import { getRealtimeHttpBase } from '../../utils/realtimeConfig';
 
 /**
  * Maps problem slugs or titles to one of the 20 canonical DSA topics
@@ -53,9 +54,10 @@ export default function DashboardView({
     setIsLoading(true);
     setError(null);
     try {
+      const apiBase = getRealtimeHttpBase();
       const [userRes, subRes] = await Promise.all([
-        fetch(`/api/leaderboard/user/${encodeURIComponent(userId)}`),
-        fetch(`/api/submissions/user/${encodeURIComponent(userId)}`)
+        fetch(`${apiBase}/api/leaderboard/user/${encodeURIComponent(userId)}`),
+        fetch(`${apiBase}/api/submissions/user/${encodeURIComponent(userId)}`)
       ]);
 
       const userData = await userRes.json();
@@ -125,17 +127,32 @@ export default function DashboardView({
   const stripBadgeEmoji = (label = '') =>
     String(label).replace(/^[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D\s]+/gu, '').trim();
 
-  const profile = userRankData || {
-    fullName: user?.fullName || 'Guest Developer',
-    username: user?.username || 'guest',
-    avatar: user?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(user?.fullName || 'Guest')}`,
+  const baseProfile = userRankData || {};
+  const resolvedFullName =
+    baseProfile.fullName && baseProfile.fullName !== 'Guest Developer'
+      ? baseProfile.fullName
+      : (user?.fullName || 'Guest Developer');
+  const resolvedUsername =
+    baseProfile.username && baseProfile.username !== 'guest'
+      ? baseProfile.username
+      : (user?.username || (user?.email ? user.email.split('@')[0] : 'guest'));
+  const resolvedAvatar =
+    (user?.avatar && (!baseProfile.fullName || baseProfile.fullName === 'Guest Developer'))
+      ? user.avatar
+      : (baseProfile.avatar || user?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(resolvedFullName)}`);
+
+  const profile = {
     score: 0,
     problemsSolved: 0,
     independenceRate: 100,
     streakDays: 0,
     badge: 'Novice Solver',
     tier: 'BRONZE',
-    percentile: 'Unranked'
+    percentile: 'Unranked',
+    ...baseProfile,
+    fullName: resolvedFullName,
+    username: resolvedUsername,
+    avatar: resolvedAvatar
   };
 
   return (

@@ -11,7 +11,7 @@ const SOCKET_SERVER_URL = getRealtimeHttpBase();
  * @param {string} [options.username]
  * @param {boolean} [options.autoConnect=true]
  */
-export function useSocket({ userId, username, autoConnect = true } = {}) {
+export function useSocket({ userId, username, email = '', avatar = '', autoConnect = true } = {}) {
   const [isConnected, setIsConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
@@ -39,7 +39,7 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
       setIsConnected(true);
 
       if (userId) {
-        socket.emit('user:connect', { userId, username });
+        socket.emit('user:connect', { userId, username, email, avatar });
       }
     });
 
@@ -70,7 +70,7 @@ export function useSocket({ userId, username, autoConnect = true } = {}) {
     return () => {
       socket.disconnect();
     };
-  }, [userId, username, autoConnect]);
+  }, [userId, username, email, avatar, autoConnect]);
 
   /**
    * Explicitly register/authenticate user identity

@@ -1,17 +1,44 @@
 const express = require('express');
 const router = express.Router();
 const friendStore = require('../models/FriendStore');
+const userStore = require('../models/UserStore');
 const { optionalAuthenticateToken } = require('../middleware/authMiddleware');
+
+// GET /api/friends/search?q=...&userId=...
+router.get('/search', optionalAuthenticateToken, (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const currentUserId = (req.user && req.user.userId) || req.query.userId || 'guest_user';
+    const allUsers = userStore.getAllUsers();
+    const matches = allUsers
+      .filter(u => u.userId !== currentUserId)
+      .filter(u => {
+        if (!q) return true;
+        return (
+          (u.fullName && u.fullName.toLowerCase().includes(q)) ||
+          (u.email && u.email.toLowerCase().includes(q)) ||
+          (u.username && u.username.toLowerCase().includes(q)) ||
+          (u.userId && u.userId.toLowerCase().includes(q))
+        );
+      })
+      .slice(0, 20);
+    return res.json({ success: true, users: matches });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
 
 // GET /api/friends
 router.get('/', optionalAuthenticateToken, (req, res) => {
   try {
     const userId = (req.user && req.user.userId) || req.query.userId || 'guest_user';
     const friends = friendStore.getFriends(userId);
+    const incomingRequests = friendStore.getIncomingRequests(userId);
     return res.json({
       success: true,
       userId,
-      friends
+      friends,
+      incomingRequests
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });

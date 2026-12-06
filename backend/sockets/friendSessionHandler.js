@@ -24,12 +24,35 @@ function registerFriendSessionHandlers(io, socket) {
   socket.on('user:connect', (data = {}) => {
     const userId = data.userId || socket.id;
     const username = data.username || `User_${userId.substring(0, 6)}`;
+    const email = data.email || '';
+    const avatar = data.avatar || '';
+
+    // Sync Google/Vercel authenticated user into Hugging Face userStore so friend search by email works
+    if (email && userId !== 'guest_user') {
+      try {
+        if (!userStore.findByEmail(email) && !userStore.findById(userId)) {
+          userStore.users.set(userId, {
+            userId,
+            email: email.toLowerCase(),
+            username: email.split('@')[0],
+            fullName: username,
+            avatar: avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(username)}`,
+            role: 'Developer',
+            isAdmin: false,
+            createdAt: new Date().toISOString()
+          });
+        }
+      } catch {}
+    }
 
     // Store user presence
     connectedUsers.set(userId, {
       socketId: socket.id,
       userId,
       username,
+      fullName: username,
+      email,
+      avatar,
       connectedAt: new Date().toISOString()
     });
 
@@ -52,7 +75,10 @@ function registerFriendSessionHandlers(io, socket) {
   socket.on('user:get_online', (callback) => {
     const onlineList = Array.from(connectedUsers.values()).map(u => ({
       userId: u.userId,
-      username: u.username
+      username: u.username,
+      fullName: u.fullName || u.username,
+      email: u.email || '',
+      avatar: u.avatar || ''
     }));
     if (typeof callback === 'function') {
       callback({ success: true, onlineUsers: onlineList });
@@ -409,7 +435,10 @@ function registerFriendSessionHandlers(io, socket) {
 function broadcastOnlineUsers(io) {
   const onlineList = Array.from(connectedUsers.values()).map(u => ({
     userId: u.userId,
-    username: u.username
+    username: u.username,
+    fullName: u.fullName || u.username,
+    email: u.email || '',
+    avatar: u.avatar || ''
   }));
   io.emit('user:online_list', { onlineUsers: onlineList });
 }

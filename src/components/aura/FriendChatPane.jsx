@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getRealtimeHttpBase } from '../../utils/realtimeConfig';
 import { soundEffects } from '../../utils/soundEffects';
 
 export default function FriendChatPane({
@@ -23,7 +24,7 @@ export default function FriendChatPane({
   useEffect(() => {
     if (!sessionId) return;
     let isMounted = true;
-    fetch(`/api/chat/session/${encodeURIComponent(sessionId)}`)
+    fetch(`${getRealtimeHttpBase()}/api/chat/session/${encodeURIComponent(sessionId)}`)
       .then((res) => res.json())
       .then((data) => {
         if (isMounted && data.success && Array.isArray(data.messages)) {
