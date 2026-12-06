@@ -7,11 +7,10 @@ import time
 import urllib.request
 
 import gradio as gr
+import gradio.routes as gr_routes
 import httpx
 import spaces
-import uvicorn
 import websockets
-from fastapi import FastAPI
 from starlette.responses import Response
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -180,8 +179,19 @@ def attach_proxy_routes(fastapi_app):
 
 if __name__ == "__main__":
     start_aura_node_backend()
-    fastapi_app = FastAPI()
-    attach_proxy_routes(fastapi_app)
-    app = gr.mount_gradio_app(fastapi_app, demo, path="/hf-gradio")
-    print(f"AURA FastAPI+Gradio Proxy starting on port 7860 -> {BACKEND_HTTP}")
-    uvicorn.run(app, host="0.0.0.0", port=7860)
+
+    _orig_create_app = gr_routes.App.create_app
+
+    def _patched_create_app(*args, **kwargs):
+        fastapi_app = _orig_create_app(*args, **kwargs)
+        attach_proxy_routes(fastapi_app)
+        return fastapi_app
+
+    gr_routes.App.create_app = _patched_create_app
+
+    print(f"AURA Gradio+ZeroGPU Proxy starting on port 7860 -> {BACKEND_HTTP}")
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        ssr_mode=False,
+    )
