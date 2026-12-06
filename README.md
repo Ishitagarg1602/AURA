@@ -1,3 +1,14 @@
+---
+title: AURA
+emoji: 🚀
+colorFrom: indigo
+colorTo: blue
+sdk: gradio
+app_file: app.py
+pinned: false
+license: other
+---
+
 # AURA — Intelligent Multimodal AI Pair Programmer
 
 ## 1. The Need
