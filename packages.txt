@@ -1,0 +1,5 @@
+g++
+default-jdk
+ffmpeg
+curl
+xz-utils
