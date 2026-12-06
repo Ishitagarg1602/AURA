@@ -17,6 +17,7 @@ import VisualizerModal from './components/visualizer/VisualizerModal';
 import DashboardView from './components/dashboard/DashboardView';
 import LeaderboardView from './components/leaderboard/LeaderboardView';
 import AdminProblemManagerView from './components/admin/AdminProblemManagerView';
+import { apiUrl } from './utils/realtimeConfig';
 
 function getSlugStorageKey(uid) {
   return `aura_problem_slug_${String(uid || 'guest_user').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
@@ -235,7 +236,7 @@ function MainCodingWorkspace() {
     try {
       setIsLoadingProblems(true);
       setProblemError(null);
-      const res = await fetch('/api/problems');
+      const res = await fetch(apiUrl('/api/problems'));
       if (!res.ok) {
         throw new Error(`Failed to fetch problems (HTTP ${res.status})`);
       }
@@ -274,7 +275,7 @@ function MainCodingWorkspace() {
       try {
         setIsLoadingDetails(true);
         setProblemError(null);
-        const res = await fetch(`/api/problems/${encodeURIComponent(slug)}`);
+        const res = await fetch(apiUrl(`/api/problems/${encodeURIComponent(slug)}`));
         const json = await res.json();
         if (res.ok && json.success && json.data) {
           setProblem(json.data);

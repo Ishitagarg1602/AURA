@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import StatusBadge from '../common/StatusBadge';
+import { apiUrl } from '../../utils/realtimeConfig';
 
 export default function SubmissionHistoryModal({
   isOpen = false,
@@ -32,7 +33,7 @@ export default function SubmissionHistoryModal({
       const headers = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
       const res = await fetch(
-        `/api/submissions/${encodeURIComponent(slug)}?userId=${encodeURIComponent(userId || 'guest_user')}`,
+        apiUrl(`/api/submissions/${encodeURIComponent(slug)}?userId=${encodeURIComponent(userId || 'guest_user')}`),
         { headers }
       );
       const json = await res.json();

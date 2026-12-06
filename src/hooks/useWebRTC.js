@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { soundEffects } from '../utils/soundEffects';
+import { apiUrl } from '../utils/realtimeConfig';
 
 // Default Public STUN configuration; dynamically extended via /api/webrtc/config with TURN servers when configured
 const DEFAULT_RTC_CONFIG = {
@@ -53,9 +54,9 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
   const relayFallbackTimerRef = useRef(null);
   const relayActiveRef = useRef(false);
 
-  // Fetch STUN/TURN ICE configuration from backend
+  // Fetch STUN/TURN ICE configuration from unified backend
   useEffect(() => {
-    fetch('/api/webrtc/config')
+    fetch(apiUrl('/api/webrtc/config'))
       .then((r) => r.json())
       .then((data) => {
         if (data?.success && Array.isArray(data.iceServers) && data.iceServers.length > 0) {
@@ -233,7 +234,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
 
     try {
       relayActiveRef.current = true;
-      const ctx = new AudioContextClass({ sampleRate: 16000 });
+      const ctx = new AudioContextClass();
       relayCaptureCtxRef.current = ctx;
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
 
@@ -242,19 +243,25 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
 
+      const srcRate = ctx.sampleRate || 48000;
+      const targetRate = 16000;
+      const step = srcRate > targetRate ? srcRate / targetRate : 1;
+
       processor.onaudioprocess = (ev) => {
         if (!relayActiveRef.current || p2pAudioConnectedRef.current || isMutedRef.current) return;
         const input = ev.inputBuffer.getChannelData(0);
-        const pcm16 = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) {
-          const s = Math.max(-1, Math.min(1, input[i]));
+        const outLen = Math.max(1, Math.floor(input.length / step));
+        const pcm16 = new Int16Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const sampleIdx = Math.min(input.length - 1, Math.floor(i * step));
+          const s = Math.max(-1, Math.min(1, input[sampleIdx]));
           pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
         }
         socket.emit('webrtc:audio_pcm', {
           sessionId,
           targetUserId: remotePeerIdRef.current || undefined,
           senderId: userId,
-          sampleRate: ctx.sampleRate || 16000,
+          sampleRate: step > 1 ? targetRate : srcRate,
           pcm16: pcm16.buffer
         });
       };
@@ -318,7 +325,6 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
         p2pAudioConnectedRef.current = true;
       } else if (state === 'disconnected' || state === 'failed') {
         p2pAudioConnectedRef.current = false;
-        setIsReceiving(false);
         setRemoteStream(null);
         if (state === 'failed' && typeof pc.restartIce === 'function') {
           try { pc.restartIce(); } catch {}
@@ -343,7 +349,7 @@ export function useWebRTC({ socket, sessionId, userId, userName, userAvatar } = 
       if (!p2pAudioConnectedRef.current && localAudioStreamRef.current) {
         startSocketAudioRelay();
       }
-    }, 4000);
+    }, 2500);
     return () => {
       if (relayFallbackTimerRef.current) {
         clearTimeout(relayFallbackTimerRef.current);

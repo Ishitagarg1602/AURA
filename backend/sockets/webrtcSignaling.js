@@ -337,10 +337,10 @@ function registerWebRTCSignaling(io, socket) {
       sampleRate,
       pcm16
     };
-    if (targetUserId) {
-      io.to(`user:${targetUserId}`).emit('webrtc:audio_pcm_received', payload);
-    } else {
+    if (sessionId) {
       socket.to(`session:${sessionId}`).emit('webrtc:audio_pcm_received', payload);
+    } else if (targetUserId) {
+      io.to(`user:${targetUserId}`).emit('webrtc:audio_pcm_received', payload);
     }
   });
 

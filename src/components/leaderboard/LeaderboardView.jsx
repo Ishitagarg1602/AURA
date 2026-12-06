@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiUrl } from '../../utils/realtimeConfig';
 
 export default function LeaderboardView({ user, onNavigateToWorkspace = () => {} }) {
   const [filterType, setFilterType] = useState('global'); // 'global' | 'weekly' | 'friends'
@@ -14,8 +15,8 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
     setIsLoading(true);
     setError(null);
     try {
-      // 1. Fetch live leaderboard ranking from backend
-      const boardRes = await fetch(`/api/leaderboard?type=${encodeURIComponent(type)}&userId=${encodeURIComponent(currentUserId)}`);
+      // 1. Fetch live leaderboard ranking from unified backend
+      const boardRes = await fetch(apiUrl(`/api/leaderboard?type=${encodeURIComponent(type)}&userId=${encodeURIComponent(currentUserId)}`));
       const boardData = await boardRes.json();
       if (!boardRes.ok || !boardData.success) {
         throw new Error(boardData.error || 'Failed to load leaderboard');
@@ -23,7 +24,7 @@ export default function LeaderboardView({ user, onNavigateToWorkspace = () => {}
       setLeaderboard(boardData.leaderboard || []);
 
       // 2. Fetch current user specific rank
-      const userRes = await fetch(`/api/leaderboard/user/${encodeURIComponent(currentUserId)}`);
+      const userRes = await fetch(apiUrl(`/api/leaderboard/user/${encodeURIComponent(currentUserId)}`));
       const userData = await userRes.json();
       if (userRes.ok && userData.success && userData.user) {
         setUserRank(userData.user);

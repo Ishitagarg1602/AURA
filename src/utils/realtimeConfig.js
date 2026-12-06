@@ -14,3 +14,8 @@ export function getRealtimeWsBase() {
   const httpBase = getRealtimeHttpBase();
   return httpBase.replace(/^http:/, 'ws:').replace(/^https:/, 'wss:');
 }
+
+export function apiUrl(path = '') {
+  const cleanPath = String(path).startsWith('/') ? path : `/${path}`;
+  return `${getRealtimeHttpBase()}${cleanPath}`;
+}

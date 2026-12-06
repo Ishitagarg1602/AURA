@@ -16,6 +16,8 @@ export function useSocket({ userId, username, email = '', avatar = '', autoConne
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [activeSession, setActiveSession] = useState(null);
   const socketRef = useRef(null);
+  const activeSessionRef = useRef(null);
+  activeSessionRef.current = activeSession;
 
   // Initialize socket instance
   useEffect(() => {
@@ -40,6 +42,9 @@ export function useSocket({ userId, username, email = '', avatar = '', autoConne
 
       if (userId) {
         socket.emit('user:connect', { userId, username, email, avatar });
+      }
+      if (activeSessionRef.current?.sessionId) {
+        socket.emit('session:join', { sessionId: activeSessionRef.current.sessionId, userId });
       }
     });
 

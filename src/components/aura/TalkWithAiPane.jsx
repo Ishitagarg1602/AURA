@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import HintLadder from './HintLadder';
 import AiVoicePane from './AiVoicePane';
 import { useAuth, getUserFirstName } from '../../hooks/useAuth';
+import { apiUrl } from '../../utils/realtimeConfig';
 
 // Lightweight Markdown Renderer with Code Blocks and 1-Click Copy
 function MarkdownContent({ content }) {
@@ -357,7 +358,7 @@ export default function TalkWithAiPane({
     setAiTurnsCount((prev) => prev + 1);
 
     try {
-      const res = await fetch('/api/aura/talk-ai/stream', {
+      const res = await fetch(apiUrl('/api/aura/talk-ai/stream'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

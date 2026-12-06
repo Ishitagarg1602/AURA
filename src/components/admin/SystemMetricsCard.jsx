@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { apiUrl } from '../../utils/realtimeConfig';
 
 export default function SystemMetricsCard() {
   const [metrics, setMetrics] = useState(null);
@@ -10,7 +11,7 @@ export default function SystemMetricsCard() {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/system/metrics');
+      const res = await fetch(apiUrl('/api/admin/system/metrics'));
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to fetch telemetry metrics');

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import SystemMetricsCard from './SystemMetricsCard';
+import { apiUrl } from '../../utils/realtimeConfig';
 
 export default function AdminProblemManagerView({ user, onNavigateToWorkspace = () => {} }) {
   const [activeTab, setActiveTab] = useState('catalog'); // 'catalog' | 'add' | 'testcases'
@@ -47,7 +48,7 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/problems');
+      const res = await fetch(apiUrl('/api/admin/problems'));
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to fetch admin problems list.');
@@ -136,7 +137,7 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
         hiddenTestCases: addForm.hiddenCases.filter((c) => c.input.trim() || c.expectedOutput.trim())
       };
 
-      const res = await fetch('/api/admin/problems', {
+      const res = await fetch(apiUrl('/api/admin/problems'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -185,7 +186,7 @@ export default function AdminProblemManagerView({ user, onNavigateToWorkspace = 
       setIsUploadingTestCases(true);
       setTestcaseFeedback(null);
 
-      const res = await fetch('/api/admin/upload-testcases', {
+      const res = await fetch(apiUrl('/api/admin/upload-testcases'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -82,15 +82,35 @@ function getGoogleRedirectUri(req) {
   return `${proto}://${host}/api/auth/google/callback`;
 }
 
-// GET /api/auth/google/redirect — standard OAuth 2.0 authorization code redirect flow (works cleanly on localhost & Vercel)
+function parseSafeReturnOrigin(rawOrigin) {
+  if (!rawOrigin || typeof rawOrigin !== 'string') return '';
+  try {
+    const u = new URL(rawOrigin.trim());
+    if (
+      u.protocol === 'https:' ||
+      (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'))
+    ) {
+      return u.origin;
+    }
+  } catch {}
+  return '';
+}
+
+// GET /api/auth/google/redirect — standard OAuth 2.0 authorization code redirect flow (supports cross-origin Vercel -> HF backend)
 router.get('/google/redirect', (req, res) => {
   const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
   const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  const returnOrigin = parseSafeReturnOrigin(req.query.returnTo || req.get('origin') || req.get('referer'));
+  const failRedirect = (msg) => `${returnOrigin}/?auth_error=${encodeURIComponent(msg)}`;
+
   if (!clientId || !clientSecret) {
-    return res.redirect('/?auth_error=' + encodeURIComponent('Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.'));
+    return res.redirect(failRedirect('Google OAuth is not configured on this server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.'));
   }
 
   const redirectUri = getGoogleRedirectUri(req);
+  const statePayload = returnOrigin
+    ? Buffer.from(JSON.stringify({ returnTo: returnOrigin })).toString('base64url')
+    : '';
   const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   authUrl.searchParams.set('client_id', clientId);
   authUrl.searchParams.set('redirect_uri', redirectUri);
@@ -98,21 +118,30 @@ router.get('/google/redirect', (req, res) => {
   authUrl.searchParams.set('scope', 'openid email profile');
   authUrl.searchParams.set('prompt', 'select_account');
   authUrl.searchParams.set('access_type', 'online');
+  if (statePayload) authUrl.searchParams.set('state', statePayload);
 
   return res.redirect(authUrl.toString());
 });
 
 // GET /api/auth/google/callback — exchanges authorization code for verified Google profile and issues AURA JWT
 router.get('/google/callback', async (req, res) => {
-  const { code, error } = req.query;
+  const { code, error, state } = req.query;
+  let returnOrigin = '';
+  if (state) {
+    try {
+      const parsed = JSON.parse(Buffer.from(String(state), 'base64url').toString('utf8'));
+      returnOrigin = parseSafeReturnOrigin(parsed?.returnTo);
+    } catch {}
+  }
+
   if (error || !code) {
-    return res.redirect('/?auth_error=' + encodeURIComponent(String(error || 'Google sign-in was cancelled.')));
+    return res.redirect(`${returnOrigin}/?auth_error=` + encodeURIComponent(String(error || 'Google sign-in was cancelled.')));
   }
 
   const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
   const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
   if (!clientId || !clientSecret) {
-    return res.redirect('/?auth_error=' + encodeURIComponent('Google OAuth server credentials missing.'));
+    return res.redirect(`${returnOrigin}/?auth_error=` + encodeURIComponent('Google OAuth server credentials missing.'));
   }
 
   try {
@@ -147,9 +176,9 @@ router.get('/google/callback', async (req, res) => {
       avatar: infoData.picture
     });
     const token = signUserToken(user);
-    return res.redirect(`/?auth_token=${encodeURIComponent(token)}`);
+    return res.redirect(`${returnOrigin}/?auth_token=${encodeURIComponent(token)}`);
   } catch (err) {
-    return res.redirect('/?auth_error=' + encodeURIComponent(err.message || 'Google OAuth failed.'));
+    return res.redirect(`${returnOrigin}/?auth_error=` + encodeURIComponent(err.message || 'Google OAuth failed.'));
   }
 });
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
+import { apiUrl, getRealtimeHttpBase } from '../../utils/realtimeConfig';
 import AuraLogo from '../common/AuraLogo';
 
 function loadGoogleScript() {
@@ -32,7 +33,7 @@ export default function AuthModal({ isOpen, onClose }) {
 
   useEffect(() => {
     if (!isOpen) return;
-    fetch('/api/auth/google/config')
+    fetch(apiUrl('/api/auth/google/config'))
       .then(r => r.json())
       .then(d => {
         if (d.success) {
@@ -65,12 +66,16 @@ export default function AuthModal({ isOpen, onClose }) {
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     if (!googleConfig.configured) {
-      setAuthError('Google OAuth is not configured on this server yet. Set GOOGLE_CLIENT_ID (and GOOGLE_CLIENT_SECRET) in .env / Vercel Environment Variables.');
+      setAuthError('Google OAuth is not configured on this server yet. Set GOOGLE_CLIENT_ID (and GOOGLE_CLIENT_SECRET) in .env / server Environment Variables.');
       return;
     }
 
-    if (googleConfig.hasRedirectFlow) {
-      window.location.href = '/api/auth/google/redirect';
+    const isCrossOrigin = typeof window !== 'undefined' && getRealtimeHttpBase() !== window.location.origin;
+
+    // On cross-origin hosts (e.g. Vercel -> HF Space), try GIS token popup on the current origin first,
+    // or fall back to server OAuth redirect passing returnTo origin.
+    if (googleConfig.hasRedirectFlow && !isCrossOrigin) {
+      window.location.href = apiUrl(`/api/auth/google/redirect?returnTo=${encodeURIComponent(window.location.origin)}`);
       return;
     }
 
@@ -94,6 +99,10 @@ export default function AuthModal({ isOpen, onClose }) {
       });
       tokenClient.requestAccessToken({ prompt: 'select_account' });
     } catch (err) {
+      if (googleConfig.hasRedirectFlow) {
+        window.location.href = apiUrl(`/api/auth/google/redirect?returnTo=${encodeURIComponent(window.location.origin)}`);
+        return;
+      }
       setAuthError(err.message || 'Unable to launch Google Sign-In popup.');
     }
   };

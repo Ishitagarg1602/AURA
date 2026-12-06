@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { apiUrl } from '../utils/realtimeConfig';
 
 /**
  * Custom hook to monitor user code snapshots and listen to proactive AI alerts.
@@ -31,7 +32,7 @@ export function useProactiveAlerts({
     debounceTimerRef.current = setTimeout(async () => {
       lastEvaluatedCodeRef.current = code;
       try {
-        const res = await fetch('/api/aura/alerts/snapshot', {
+        const res = await fetch(apiUrl('/api/aura/alerts/snapshot'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

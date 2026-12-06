@@ -4,12 +4,14 @@
  * for Person 1 (Ada)'s Graphical Learning UI.
  */
 
+import { apiUrl } from '../../../utils/realtimeConfig';
+
 // --------------------------------------------------------------------------
 // 1. BACKEND INTEGRATION
 // --------------------------------------------------------------------------
 export async function fetchBackendVisualTree(query, inputData = null, target = null) {
   try {
-    const res = await fetch('/api/aura/visualizer', {
+    const res = await fetch(apiUrl('/api/aura/visualizer'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, inputData, target })
