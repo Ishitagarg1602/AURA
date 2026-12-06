@@ -248,7 +248,54 @@ class VoiceDialogueService {
 
     const pref = String(preferredLanguage || 'auto').toLowerCase();
 
-    // 1. Primary: Local faster-whisper AI worker (locked strictly to English / Hindi)
+    // 0. Ultra-Fast Primary: Groq Whisper-large-v3-turbo (~350-500ms for BOTH Hindi & English!)
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
+    if (groqKey) {
+      try {
+        const ext = filtered.mimeType === 'audio/wav' ? 'wav' : 'webm';
+        const form = new FormData();
+        form.append('file', new Blob([filtered.buffer], { type: filtered.mimeType }), `speech.${ext}`);
+        form.append('model', 'whisper-large-v3-turbo');
+        form.append('response_format', 'verbose_json');
+        form.append('temperature', '0');
+        if (pref === 'hindi') {
+          form.append('language', 'hi');
+          form.append('prompt', 'नमस्ते ऑरा, कोडिंग, टू सम, हैशमैप।');
+        } else if (pref === 'english') {
+          form.append('language', 'en');
+          form.append('prompt', 'Hi AURA, Two Sum, HashMap, code.');
+        } else {
+          form.append('prompt', 'Hi AURA, नमस्ते ऑरा, Two Sum, Hinglish coding.');
+        }
+
+        const groqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${groqKey}` },
+          body: form
+        });
+
+        if (groqRes.ok) {
+          const groqData = await groqRes.json();
+          const rawText = String(groqData.text || '')
+            .replace(/[\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0400-\u04FF]/g, '')
+            .trim();
+          // Filter out Whisper's classic silence hallucinations
+          const isHallucination = !rawText || /^(thank you\.?|thanks for watching\.?|you|bye\.?|mbc|subtitles.*)$/i.test(rawText);
+          return {
+            success: true,
+            provider: 'Groq-Whisper-Turbo',
+            model: 'whisper-large-v3-turbo',
+            language: groqData.language || pref,
+            noiseFiltered: filtered.noiseFiltered,
+            transcript: isHallucination ? '[SILENCE]' : rawText
+          };
+        }
+      } catch (err) {
+        console.warn('[VoiceDialogueService] Groq Whisper failed, falling back:', err.message);
+      }
+    }
+
+    // 1. Secondary: Local faster-whisper AI worker (locked strictly to English / Hindi)
     const whisperRes = await this._transcribeWithWhisperWorker(filtered.buffer);
     if (whisperRes && whisperRes.transcript) {
       const rawTranscript = String(whisperRes.transcript).trim();

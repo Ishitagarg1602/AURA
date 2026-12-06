@@ -209,6 +209,83 @@ class AIService {
     });
 
     const geminiKey = this.getGeminiKey(apiKey);
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
+
+    // Ultra-fast Groq streaming path for text/voice turns without screen image (~300-600ms total!)
+    if (groqKey && !screenImageBase64) {
+      try {
+        const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: 'openai/gpt-oss-20b',
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt }
+            ],
+            max_tokens: (generationConfig && generationConfig.maxOutputTokens) || 260,
+            temperature: (generationConfig && typeof generationConfig.temperature === 'number') ? generationConfig.temperature : 0.6,
+            reasoning_effort: 'low',
+            stream: true
+          })
+        });
+
+        if (groqRes.ok && groqRes.body) {
+          let fullText = '';
+          onMeta({ provider: 'Groq', modelUsed: 'Groq (openai/gpt-oss-20b)', cleanedErrorInfo, mode });
+
+          const reader = groqRes.body.getReader();
+          const decoder = new TextDecoder();
+          let sseBuf = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            sseBuf += decoder.decode(value, { stream: true });
+            const lines = sseBuf.split('\n');
+            sseBuf = lines.pop() || '';
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith('data:')) continue;
+              const payload = trimmed.slice(5).trim();
+              if (payload === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(payload);
+                const delta = parsed.choices?.[0]?.delta?.content;
+                if (delta) {
+                  fullText += delta;
+                  onToken(delta);
+                }
+              } catch {}
+            }
+          }
+
+          if (fullText.trim()) {
+            const enforced = enforceSocraticOutput(fullText, { problemTitle: problem.title });
+            const finalPayload = {
+              success: true,
+              fullText: enforced.text,
+              provider: 'Groq',
+              modelUsed: 'Groq (openai/gpt-oss-20b)',
+              hasApiKey: true,
+              socraticEnforced: enforced.filtered,
+              cleanedErrorInfo,
+              userRequestedDump,
+              mode,
+              problemTitle: problem.title,
+              timestamp: new Date().toISOString()
+            };
+            onDone(finalPayload);
+            return finalPayload;
+          }
+        }
+      } catch (err) {
+        console.warn('[AI Service] Groq stream failed, falling back to Gemini:', err.message);
+      }
+    }
+
     if (geminiKey) {
       try {
         let fullText = '';
