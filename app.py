@@ -37,16 +37,21 @@ def main():
     os.chdir(ROOT_DIR)
     ensure_node20()
 
-    os.environ.setdefault("PORT", "7860")
-    os.environ.setdefault("NODE_ENV", "production")
-
-    if not os.path.isdir(os.path.join(ROOT_DIR, "node_modules")):
-        print("Installing Node.js dependencies...")
-        subprocess.check_call(["npm", "ci"], cwd=ROOT_DIR)
+    vite_bin = os.path.join(ROOT_DIR, "node_modules", ".bin", "vite")
+    if not os.path.exists(vite_bin):
+        print("Installing Node.js dependencies (including Vite build tools)...")
+        build_env = os.environ.copy()
+        build_env["NODE_ENV"] = "development"
+        subprocess.check_call(["npm", "ci", "--include=dev"], cwd=ROOT_DIR, env=build_env)
 
     if not os.path.isfile(os.path.join(ROOT_DIR, "dist", "index.html")):
         print("Building AURA production frontend...")
-        subprocess.check_call(["npm", "run", "build"], cwd=ROOT_DIR)
+        build_env = os.environ.copy()
+        build_env["NODE_ENV"] = "development"
+        subprocess.check_call(["npm", "run", "build"], cwd=ROOT_DIR, env=build_env)
+
+    os.environ.setdefault("PORT", "7860")
+    os.environ["NODE_ENV"] = "production"
 
     print(f"Starting AURA Full-Stack Server on port {os.environ['PORT']}...")
     node_exe = shutil.which("node") or os.path.join(NODE_DIR, "bin", "node")
