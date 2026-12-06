@@ -11,7 +11,9 @@ try:
     @spaces.GPU
     def gpu_warmup():
         return "ready"
-except Exception:
+    print("ZeroGPU @spaces.GPU hook registered.")
+except Exception as e:
+    print(f"Note: spaces.GPU hook not active ({e})")
     def gpu_warmup():
         return "ready"
 
