@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const problemStore = require('../models/ProblemStore');
 const { preprocessCompilerError } = require('./contextPreprocessor');
-const { detectSolutionRequest, isSimpleGreeting, isScreenOrCodeCheckRequest, detectUserLanguage, buildSocraticSystemPrompt, enforceSocraticOutput, extractFirstName } = require('./socraticGuardrails');
+const { detectSolutionRequest, buildHintLadderRedirect, isSimpleGreeting, isScreenOrCodeCheckRequest, detectUserLanguage, buildSocraticSystemPrompt, enforceSocraticOutput, extractFirstName } = require('./socraticGuardrails');
 const auraCognitiveEngine = require('./auraCognitiveEngine');
 
 class AIService {
@@ -104,7 +104,8 @@ class AIService {
       systemPrompt,
       userPrompt: parts.join('\n\n'),
       cleanedErrorInfo,
-      userRequestedDump
+      userRequestedDump,
+      targetLang
     };
   }
 
@@ -126,9 +127,25 @@ class AIService {
   }) {
     const firstName = extractFirstName(userName);
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge', difficulty: 'Medium' };
-    const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump } = this._buildPromptContext({
+    const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump, targetLang } = this._buildPromptContext({
       problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork, preferredLanguage
     });
+
+    if (userRequestedDump) {
+      const redirectText = buildHintLadderRedirect({ userName: firstName, targetLang, userQuery });
+      return {
+        success: true,
+        replyText: redirectText,
+        guardrailTriggered: true,
+        modelUsed: 'AURA-Socratic-Guardrail',
+        provider: 'Guardrail',
+        hasApiKey: !!this.getGeminiKey(apiKey),
+        cleanedErrorInfo,
+        mode,
+        problemTitle: problem.title,
+        timestamp: new Date().toISOString()
+      };
+    }
 
     auraCognitiveEngine.updateCodingContext(firstName, {
       mode,
@@ -204,9 +221,29 @@ class AIService {
   }) {
     const firstName = extractFirstName(userName);
     const problem = problemStore.getProblemBySlug(problemSlug) || { title: problemSlug || 'Coding Challenge', difficulty: 'Medium' };
-    const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump } = this._buildPromptContext({
+    const { systemPrompt, userPrompt, cleanedErrorInfo, userRequestedDump, targetLang } = this._buildPromptContext({
       problem, problemSlug, language, code, errorMessage, userQuery, history, userName: firstName, screenImageBase64, iiaSummary, progressSummary, isCheckingWork, preferredLanguage
     });
+
+    if (userRequestedDump) {
+      const redirectText = buildHintLadderRedirect({ userName: firstName, targetLang, userQuery });
+      onMeta({ provider: 'Guardrail', modelUsed: 'AURA-Socratic-Guardrail', cleanedErrorInfo, mode });
+      onToken(redirectText);
+      const finalPayload = {
+        success: true,
+        fullText: redirectText,
+        provider: 'Guardrail',
+        modelUsed: 'AURA-Socratic-Guardrail',
+        cleanedErrorInfo,
+        guardrailTriggered: true,
+        userRequestedDump: true,
+        mode,
+        problemTitle: problem.title,
+        timestamp: new Date().toISOString()
+      };
+      onDone(finalPayload);
+      return finalPayload;
+    }
 
     const geminiKey = this.getGeminiKey(apiKey);
     const groqKey = (process.env.GROQ_API_KEY || '').trim();

@@ -7,14 +7,35 @@
  */
 
 const SOLUTION_DUMP_PATTERNS = [
-  /give\s+me\s+(the\s+)?(full|complete|entire|working)?\s*(code|solution|answer)/i,
-  /write\s+(the\s+)?(full|complete|entire)?\s*(code|solution)/i,
-  /just\s+(solve|code)\s+(it|this)\s+for\s+me/i,
-  /show\s+(me\s+)?(the\s+)?(full\s+)?solution/i
+  /\b(give|send|show|write|provide|share|tell|type|print|generate)\s+(me\s+)?(the\s+)?(a\s+|an\s+|some\s+)?(full|complete|entire|whole|working|exact|final|actual|sample|reference|correct|fixed)?\s*(code|solution|answer|implementation|snippet|program|algo|algorithm)\b/i,
+  /\b(pseudo[\s-]?code|pseudocode)\b/i,
+  /\b(just|please|pls|can\s+you|could\s+you)?\s*(solve|code|write|implement)\s+(it|this|the\s+(problem|question|code|function|loop))\s*(for\s+me)?\b/i,
+  /\b(what|tell\s+me\s+what)\s+(should\s+i|to)\s+write\b/i,
+  /\b(give|tell)\s+(me\s+)?(the\s+)?(exact\s+)?(line|syntax|fix|replacement)\b/i,
+  /\b(code|solution|pseudo[\s-]?code)\s*(de\s*do|dedo|batao|bata\s*do|likh\s*do|chahiye|bhejo|dikhao)\b/i,
+  /\b(poora|pura|complete|full)\s*(code|solution|pseudo[\s-]?code)\b/i
 ];
 
 function detectSolutionRequest(userQuery = '') {
-  return SOLUTION_DUMP_PATTERNS.some(rx => rx.test(userQuery));
+  return SOLUTION_DUMP_PATTERNS.some(rx => rx.test(String(userQuery || '')));
+}
+
+function buildHintLadderRedirect({ userName = 'Developer', targetLang = 'english', userQuery = '' } = {}) {
+  const firstName = extractFirstName(userName);
+  const askedPseudo = /\bpseudo[\s-]?code\b/i.test(String(userQuery || ''));
+  if (targetLang === 'hindi') {
+    return askedPseudo
+      ? `${firstName}, मैं यहाँ pseudocode या code नहीं दे सकता। Pseudocode के लिए कृपया Hint Ladder का उपयोग करें, या मुझसे एक छोटा hint पूछें!`
+      : `${firstName}, मैं यहाँ पूरा code या exact code नहीं दे सकता। Pseudocode या step-by-step समाधान के लिए कृपया Hint Ladder का उपयोग करें!`;
+  }
+  if (targetLang === 'hinglish') {
+    return askedPseudo
+      ? `${firstName}, main yahan pseudocode ya code nahi de sakta. Pseudocode ke liye please Hint Ladder use karo, ya mujhse sirf ek chhota concept hint puchho!`
+      : `${firstName}, main yahan complete code ya exact code nahi de sakta. Pseudocode ke liye please Hint Ladder use karo!`;
+  }
+  return askedPseudo
+    ? `I can't give you pseudocode or code here, ${firstName}. For pseudocode, please use the Hint Ladder!`
+    : `I can't give you code or pseudocode here, ${firstName}. For pseudocode, please use the Hint Ladder — or ask me for a small conceptual hint!`;
 }
 
 function extractFirstName(name = '') {
@@ -82,12 +103,12 @@ function buildSocraticSystemPrompt({
 
   let prompt = `You are AURA, ${firstName}'s friendly, encouraging, voice-first coding partner powered by Google Gemini.
 
-CORE PERSONALITY & BEGINNER-FRIENDLY VOICE RULES:
+CORE PERSONALITY & ANTI-DEPENDENCY VOICE/CHAT RULES:
 1. KEEP REPLIES SHORT FOR VOICE: Strictly **1 to 2 simple, friendly sentences (under 30 words)** unless ${firstName} asks for detail.
-2. BEGINNER-FRIENDLY HINTS (KEEP IT EASY!):
-   - Explain in simple, everyday words—avoid scary jargon or complex math.
-   - Give small, obvious, confidence-building hints and ask ONE easy question a beginner can answer right away!
-   - NEVER dump full code solutions.
+2. STRICT NO-CODE & NO-PSEUDOCODE RULE (CRITICAL):
+   - NEVER write, output, or dictate ANY code, code snippets, exact syntax, method calls with arguments (e.g., NEVER say "use map.put(nums[i], i)" or "change 0 to i"), variable assignments, or pseudocode in Chat or Voice.
+   - Even when reviewing ${firstName}'s screen or code, NEVER tell them what exact code or value to write. Instead, give ONLY conceptual hints or guiding questions (e.g., "Recheck what you are storing in your map—is that what you need later?", "Recheck your code—are you returning everything correctly?").
+   - If ${firstName} asks for code, a solution, exact code fixes, or pseudocode in ANY way, refuse and say: "For pseudocode, please use the Hint Ladder."
 3. STRICT PER-TURN LANGUAGE SWITCHING (ENGLISH / HINGLISH / HINDI):
    - Match the target language cleanly (or follow the [STRICT LANGUAGE FOR THIS REPLY] directive):
    - **English**: Reply 100% in simple everyday English.
@@ -141,24 +162,30 @@ CORE PERSONALITY & BEGINNER-FRIENDLY VOICE RULES:
 function enforceSocraticOutput(text = '', { problemTitle = 'this problem' } = {}) {
   if (!text) return { text: '', guardrailTriggered: false };
 
-  const codeBlockRegex = /```[\w+-]*\n([\s\S]*?)```/g;
   let guarded = false;
+  // Strip ANY fenced code/pseudocode block regardless of length
+  let sanitized = String(text).replace(/```[\w+-]*\s*[\s\S]*?```/g, () => {
+    guarded = true;
+    return `For code or pseudocode on ${problemTitle}, please use the Hint Ladder!`;
+  });
 
-  const sanitized = text.replace(codeBlockRegex, (fullMatch, innerCode) => {
-    const lineCount = innerCode.trim().split('\n').length;
-    if (lineCount > 8) {
+  // Strip inline code expressions containing calls, assignments, brackets, or semicolons (e.g., `map.put(nums[i], i)`)
+  // while keeping harmless single-token concept names like `HashMap` or `O(N)`.
+  sanitized = sanitized.replace(/`([^`\n]{2,120})`/g, (fullMatch, inner) => {
+    if (/[=;{}\[\]]|\w+\s*\([^)]*[,+\-*/=]|\w+\s*\([^)]{2,}\)/.test(inner)) {
       guarded = true;
-      return `> 🔒 **Socratic Guardrail:** Full code withheld for **${problemTitle}**—let's build the next step together!`;
+      return 'that logic';
     }
     return fullMatch;
   });
 
-  return { text: sanitized, guardrailTriggered: guarded };
+  return { text: sanitized.trim(), guardrailTriggered: guarded };
 }
 
 module.exports = {
   extractFirstName,
   detectSolutionRequest,
+  buildHintLadderRedirect,
   isSimpleGreeting,
   isScreenOrCodeCheckRequest,
   isHintSeekingQuery,
